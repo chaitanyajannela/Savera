@@ -43,6 +43,16 @@ def create_app() -> FastAPI:
     app.mount("/uploads", StaticFiles(directory=str(upload_dir)), name="uploads")
 
     app.include_router(api_router, prefix=settings.api_v1_prefix)
+
+    @app.get("/", tags=["Root"])
+    async def root() -> dict[str, str]:
+        return {
+            "service": settings.app_name,
+            "tagline": "Different Languages. One Conversation.",
+            "health": f"{settings.api_v1_prefix}/health",
+            "docs": "/docs",
+        }
+
     return app
 
 

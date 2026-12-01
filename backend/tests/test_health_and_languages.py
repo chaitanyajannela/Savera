@@ -5,7 +5,12 @@ from httpx import AsyncClient
 
 
 @pytest.mark.asyncio
-async def test_health_endpoint(client: AsyncClient) -> None:
+async def test_root_and_health_endpoints(client: AsyncClient) -> None:
+    root_resp = await client.get("/")
+    assert root_resp.status_code == 200
+    assert root_resp.json()["service"] == "SAVERA"
+    assert root_resp.json()["docs"] == "/docs"
+
     resp = await client.get("/api/v1/health")
     assert resp.status_code == 200
     data = resp.json()
