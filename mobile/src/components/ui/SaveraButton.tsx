@@ -1,4 +1,3 @@
-import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
@@ -6,6 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 
 import { SaveraText } from "@/components/ui/SaveraText";
 import { useSaveraTheme } from "@/theme";
+import { triggerLightHaptic } from "@/utils/haptics";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
@@ -45,7 +45,7 @@ export function SaveraButton({
 
   const handlePress = () => {
     if (isBlocked) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    triggerLightHaptic();
     onPress();
   };
 

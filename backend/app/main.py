@@ -3,12 +3,13 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_router
-from app.core.config import get_settings
+from app.core.config import BACKEND_DIR, get_settings
 from app.core.redis import close_redis_client
 
 
@@ -21,7 +22,7 @@ async def lifespan(_: FastAPI):
 
 
 def create_app() -> FastAPI:
-    """Construct and configure the FastAPI application."""
+    """Construct and configure the FastAPI application with optional unified web frontend."""
     settings = get_settings()
     app = FastAPI(
         title="SAVERA API",
@@ -44,14 +45,59 @@ def create_app() -> FastAPI:
 
     app.include_router(api_router, prefix=settings.api_v1_prefix)
 
-    @app.get("/", tags=["Root"])
-    async def root() -> dict[str, str]:
+    @app.get("/api", tags=["Root"])
+    async def api_info() -> dict[str, str]:
         return {
             "service": settings.app_name,
             "tagline": "Different Languages. One Conversation.",
             "health": f"{settings.api_v1_prefix}/health",
             "docs": "/docs",
         }
+
+    web_dist_dir = BACKEND_DIR / "web_dist"
+    expo_static_dir = web_dist_dir / "_expo"
+    if expo_static_dir.is_dir():
+        app.mount("/_expo", StaticFiles(directory=str(expo_static_dir)), name="web-expo")
+
+    assets_dir = web_dist_dir / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="web-assets")
+
+    @app.get("/", tags=["Root"], response_model=None)
+    async def root(request: Request):
+        accept = request.headers.get("accept", "")
+        index_html = web_dist_dir / "index.html"
+        if settings.app_env != "test" and index_html.is_file() and "text/html" in accept:
+            return FileResponse(index_html)
+        return JSONResponse(
+            {
+                "service": settings.app_name,
+                "tagline": "Different Languages. One Conversation.",
+                "health": f"{settings.api_v1_prefix}/health",
+                "docs": "/docs",
+            }
+        )
+
+    @app.get("/{spa_path:path}", include_in_schema=False)
+    async def spa_fallback(spa_path: str):
+        if spa_path.startswith(("api/", "docs", "openapi.json", "redoc", "uploads/")):
+            raise HTTPException(status_code=404, detail="Not Found")
+
+        if settings.app_env != "test" and web_dist_dir.is_dir():
+            resolved_root = web_dist_dir.resolve()
+            candidate = (web_dist_dir / spa_path).resolve()
+            if candidate.is_relative_to(resolved_root) and candidate.is_file():
+                return FileResponse(candidate)
+
+            html_candidate = (web_dist_dir / f"{spa_path}.html").resolve()
+            if html_candidate.is_relative_to(resolved_root) and html_candidate.is_file():
+                return FileResponse(html_candidate)
+
+            index_html = web_dist_dir / "index.html"
+            if index_html.is_file():
+                return FileResponse(index_html)
+
+        raise HTTPException(status_code=404, detail="Not Found")
 
     return app
 

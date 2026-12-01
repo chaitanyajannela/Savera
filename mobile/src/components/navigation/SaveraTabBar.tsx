@@ -1,5 +1,4 @@
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
-import * as Haptics from "expo-haptics";
 import { Home, MessageCircle, PhoneCall, User, Users } from "lucide-react-native";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -7,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SaveraText } from "@/components/ui/SaveraText";
 import { useSaveraTheme } from "@/theme";
+import { triggerSelectionHaptic } from "@/utils/haptics";
 
 const TAB_CONFIG: Record<string, { label: string; Icon: typeof Home }> = {
   home: { label: "HOME", Icon: Home },
@@ -52,7 +52,7 @@ export function SaveraTabBar({ state, navigation }: BottomTabBarProps) {
               canPreventDefault: true,
             });
             if (!isFocused && !event.defaultPrevented) {
-              void Haptics.selectionAsync();
+              triggerSelectionHaptic();
               navigation.navigate(route.name);
             }
           };

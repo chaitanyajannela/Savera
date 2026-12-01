@@ -23,6 +23,7 @@ htmlcov/
 *.db
 *.sqlite3
 backend/uploads/
+backend/web_dist/
 
 # Node / React Native / Expo
 node_modules/

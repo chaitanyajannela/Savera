@@ -11,6 +11,10 @@ async def test_root_and_health_endpoints(client: AsyncClient) -> None:
     assert root_resp.json()["service"] == "SAVERA"
     assert root_resp.json()["docs"] == "/docs"
 
+    api_resp = await client.get("/api")
+    assert api_resp.status_code == 200
+    assert api_resp.json()["service"] == "SAVERA"
+
     resp = await client.get("/api/v1/health")
     assert resp.status_code == 200
     data = resp.json()
