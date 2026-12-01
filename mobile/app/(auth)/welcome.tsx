@@ -1,10 +1,18 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { ArrowRight, Globe2, ShieldCheck } from "lucide-react-native";
+import {
+  ArrowRight,
+  Globe2,
+  Languages,
+  MessageSquare,
+  Mic,
+  ShieldCheck,
+} from "lucide-react-native";
 import React from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { DemoProfilesCard } from "@/components/auth/DemoProfilesCard";
 import { SaveraButton } from "@/components/ui/SaveraButton";
 import { SaveraText } from "@/components/ui/SaveraText";
 import { TranslationIndicator } from "@/components/ui/TranslationIndicator";
@@ -72,38 +80,7 @@ export default function WelcomeScreen() {
           </SaveraText>
         </View>
 
-        <View style={styles.featurePills}>
-          <View
-            style={[
-              styles.featureRow,
-              {
-                backgroundColor: theme.colors.surfaceElevated,
-                borderColor: theme.colors.border,
-                borderRadius: theme.radii.md,
-              },
-            ]}
-          >
-            <Globe2 size={18} color={theme.colors.primary} />
-            <SaveraText variant="caption" style={styles.featureText}>
-              Initial support for English ⇄ Indonesian with multi-language architecture
-            </SaveraText>
-          </View>
-          <View
-            style={[
-              styles.featureRow,
-              {
-                backgroundColor: theme.colors.surfaceElevated,
-                borderColor: theme.colors.border,
-                borderRadius: theme.radii.md,
-              },
-            ]}
-          >
-            <ShieldCheck size={18} color={theme.colors.mint} />
-            <SaveraText variant="caption" style={styles.featureText}>
-              Exclusively private conversations. No public feeds or call recording by default.
-            </SaveraText>
-          </View>
-        </View>
+        <DemoProfilesCard />
 
         <View style={styles.actions}>
           <SaveraButton
@@ -116,6 +93,102 @@ export default function WelcomeScreen() {
             variant="secondary"
             onPress={() => router.push("/(auth)/login")}
           />
+        </View>
+
+        <View style={styles.featurePills}>
+          <SaveraText variant="h3" style={styles.featuresHeading}>
+            How SAVERA Works
+          </SaveraText>
+          <View
+            style={[
+              styles.featureRow,
+              {
+                backgroundColor: theme.colors.surfaceElevated,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radii.md,
+              },
+            ]}
+          >
+            <Languages size={18} color={theme.colors.primary} />
+            <View style={styles.featureText}>
+              <SaveraText variant="bodySemi">AI Neural Chat Translation (Live)</SaveraText>
+              <SaveraText variant="caption" tone="secondary">
+                Automatic Lingua language detection & NLLB-200 EN ⇄ ID translation while preserving the original text, with tap-to-toggle Original, Copy, and Listen aloud.
+              </SaveraText>
+            </View>
+          </View>
+          <View
+            style={[
+              styles.featureRow,
+              {
+                backgroundColor: theme.colors.surfaceElevated,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radii.md,
+              },
+            ]}
+          >
+            <MessageSquare size={18} color={theme.colors.lavender} />
+            <View style={styles.featureText}>
+              <SaveraText variant="bodySemi">Real-Time Private Messaging</SaveraText>
+              <SaveraText variant="caption" tone="secondary">
+                1:1 and private invited groups over WebSockets with voice notes, photos, videos, files, replies, edits, forwarding, emoji reactions & read receipts.
+              </SaveraText>
+            </View>
+          </View>
+          <View
+            style={[
+              styles.featureRow,
+              {
+                backgroundColor: theme.colors.surfaceElevated,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radii.md,
+              },
+            ]}
+          >
+            <Mic size={18} color={theme.colors.coral} />
+            <View style={styles.featureText}>
+              <SaveraText variant="bodySemi">Live Voice & Video Call Modes (Phase 3–5)</SaveraText>
+              <SaveraText variant="caption" tone="secondary">
+                Designed for bidirectional live voice translation & synchronized subtitles across Voice Only, Voice + Subtitles, and Original Voice + Subtitles modes.
+              </SaveraText>
+            </View>
+          </View>
+          <View
+            style={[
+              styles.featureRow,
+              {
+                backgroundColor: theme.colors.surfaceElevated,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radii.md,
+              },
+            ]}
+          >
+            <Globe2 size={18} color={theme.colors.primary} />
+            <View style={styles.featureText}>
+              <SaveraText variant="bodySemi">Honest Multilingual Rollout</SaveraText>
+              <SaveraText variant="caption" tone="secondary">
+                English ⇄ Indonesian translation active now; Hindi, Telugu, Spanish, French, German, Japanese, Korean & Portuguese unlock after full testing.
+              </SaveraText>
+            </View>
+          </View>
+          <View
+            style={[
+              styles.featureRow,
+              {
+                backgroundColor: theme.colors.surfaceElevated,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radii.md,
+              },
+            ]}
+          >
+            <ShieldCheck size={18} color={theme.colors.mint} />
+            <View style={styles.featureText}>
+              <SaveraText variant="bodySemi">Private by Design</SaveraText>
+              <SaveraText variant="caption" tone="secondary">
+                No public groups, feeds, or community discovery. Calls are never recorded by default, with full user privacy controls.
+              </SaveraText>
+            </View>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -181,16 +254,21 @@ const styles = StyleSheet.create({
   },
   featurePills: {
     gap: 10,
+    marginTop: 4,
+  },
+  featuresHeading: {
+    marginBottom: 2,
   },
   featureRow: {
     flexDirection: "row",
-    alignItems: "center",
-    padding: 12,
+    alignItems: "flex-start",
+    padding: 13,
     borderWidth: 1,
-    gap: 10,
+    gap: 12,
   },
   featureText: {
     flex: 1,
+    gap: 3,
   },
   actions: {
     gap: 12,

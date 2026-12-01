@@ -231,3 +231,16 @@ class AuthResponse(BaseModel):
     user: UserOut
     tokens: TokenPair
     email_verification_required: bool = False
+
+
+class DemoProfileOut(BaseModel):
+    """Development-only quick-start demo profile metadata for preview login."""
+
+    username: str
+    email: EmailStr
+    display_name: str
+    country: str
+    native_language: str
+    preferred_translation_language: str
+    bio: str
+    password: str

@@ -61,6 +61,9 @@ Rate limit: `30 requests / 60s`.
 - **Body**: `{ "id_token": "...", "country": "...", "native_language": "en", "preferred_translation_language": "id" }`.
 - Returns `501 Not Implemented` if `GOOGLE_OAUTH_CLIENT_IDS` is not configured.
 
+### `GET /auth/demo-profiles` *(Development Preview Only)*
+Returns the idempotently seeded English (`alice_demo`) and Indonesian (`budi_demo`) demo accounts when `APP_ENV=development` and `ENABLE_DEMO_PROFILES=true`; returns `[]` in non-development environments. Demo sign-in authenticates normally through `POST /auth/login`.
+
 ---
 
 ## Users, Profiles & Settings

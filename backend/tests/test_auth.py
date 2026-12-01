@@ -165,3 +165,82 @@ async def test_password_recovery_flow_and_google_unconfigured(client: AsyncClien
         json={"id_token": "x" * 30},
     )
     assert google_resp.status_code == 501
+
+
+@pytest.mark.asyncio
+async def test_demo_profiles_seeding_and_dev_guard(
+    client: AsyncClient, db_session, monkeypatch
+) -> None:
+    from app.ai.interfaces import TranslationProvider, TranslationResult
+    from app.ai.registry import ai_registry, register_phase2_ai_providers
+    from app.core.config import get_settings
+    from app.services.demo_seed import DEMO_PASSWORD, ensure_demo_profiles, list_demo_profiles
+
+    # Non-development mode hides demo quick-login credentials
+    hidden_resp = await client.get("/api/v1/auth/demo-profiles")
+    assert hidden_resp.status_code == 200
+    assert hidden_resp.json() == []
+
+    # Development mode exposes configured demo profiles
+    monkeypatch.setenv("APP_ENV", "development")
+    get_settings.cache_clear()
+    try:
+        dev_profiles = list_demo_profiles()
+        assert [p.username for p in dev_profiles] == ["alice_demo", "budi_demo"]
+    finally:
+        monkeypatch.setenv("APP_ENV", "test")
+        get_settings.cache_clear()
+
+    register_phase2_ai_providers()
+
+    class _FastDemoMT(TranslationProvider):
+        name = "test-demo-mt"
+
+        async def translate(
+            self,
+            text: str,
+            source_language: str,
+            target_language: str,
+            context_turns: list[str] | None = None,
+        ) -> TranslationResult:
+            del context_turns
+            return TranslationResult(
+                source_text=text,
+                translated_text=f"[{source_language}->{target_language}] {text}",
+                source_language=source_language,
+                target_language=target_language,
+                provider_name=self.name,
+                processing_ms=1.0,
+            )
+
+    monkeypatch.setitem(ai_registry.mt_providers, "nllb", _FastDemoMT())
+
+    # Idempotent demo seed creates verified users, friendship, and bilingual conversation
+    seeded_first = await ensure_demo_profiles(db_session)
+    seeded_second = await ensure_demo_profiles(db_session)
+    assert [u.username for u in seeded_first] == ["alice_demo", "budi_demo"]
+    assert [u.id for u in seeded_second] == [u.id for u in seeded_first]
+
+    login_alice = await client.post(
+        "/api/v1/auth/login",
+        json={"identifier": "alice_demo", "password": DEMO_PASSWORD},
+    )
+    assert login_alice.status_code == 200
+    alice_data = login_alice.json()
+    assert alice_data["email_verification_required"] is False
+    alice_headers = {"Authorization": f"Bearer {alice_data['tokens']['access_token']}"}
+
+    convos = await client.get("/api/v1/conversations", headers=alice_headers)
+    assert convos.status_code == 200
+    assert len(convos.json()["items"]) == 1
+    convo_id = convos.json()["items"][0]["id"]
+
+    msgs = await client.get(f"/api/v1/conversations/{convo_id}/messages", headers=alice_headers)
+    assert msgs.status_code == 200
+    items = msgs.json()["items"]
+    assert len(items) == 2
+    assert items[0]["original_text"] == "Hey! How was your day?"
+    assert items[0]["translations"][0]["target_language"] == "id"
+    assert items[1]["original_text"] == "Hari ini menyenangkan. Aku pergi jalan-jalan."
+    assert items[1]["translations"][0]["target_language"] == "en"
+

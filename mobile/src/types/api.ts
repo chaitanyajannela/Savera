@@ -52,6 +52,17 @@ export interface AuthResponse {
   email_verification_required: boolean;
 }
 
+export interface DemoProfileOption {
+  username: string;
+  email: string;
+  display_name: string;
+  country: string;
+  native_language: string;
+  preferred_translation_language: string;
+  bio: string;
+  password: string;
+}
+
 export interface LanguageCapability {
   code: string;
   name: string;

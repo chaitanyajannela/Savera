@@ -48,11 +48,15 @@
    - Added `messagingApi.ts`, `wsClient.ts` (exponential backoff reconnect & heartbeat), `chatRealtimeStore.ts`, and `useMessagingQueries.ts` (`syncWsEventToCache`, `getViewerTargetLanguage`, React Query mutations).
    - Built `app/(tabs)/chats.tsx` (live sync pill, search, filters, pin/mute actions, unread counts, translated previews), `app/chat/new.tsx` (private 1:1 & invited group creator), and `app/chat/[id].tsx` (`MessageBubble.tsx`, `VoiceAttachmentPlayer.tsx`, `ChatModals.tsx` — original + translated separation, toggle original/translation, copy translation via `expo-clipboard`, listen aloud via `expo-speech`, emoji picker, reactions, reply, edit, delete, forward modal, search-in-chat, image/video/document uploads, `expo-av` voice note recording/playback, typing indicator, Sent/Delivered/Read receipts).
 
+5. **Demo Profiles & Feature Guide (`backend/app/services/demo_seed.py`, `mobile/src/components/auth/DemoProfilesCard.tsx`)**:
+   - Added idempotent development seeding for `@alice_demo` (English -> Indonesian) and `@budi_demo` (Indonesian -> English) with confirmed friendship, verified email flags, welcome notifications, and real NLLB-200 EN↔ID translated starter messages.
+   - Added 1-tap Instant Demo Profile cards to `/welcome` and `/login` (using real `POST /api/v1/auth/login` + Argon2id/JWT auth, gated strictly to `APP_ENV=development` via `GET /api/v1/auth/demo-profiles`) alongside a structured "How SAVERA Works" feature guide on `/welcome`.
+
 ### Phase 2 Verification Results
 - **Backend Lint (`ruff check app tests`)**: `All checks passed!`
-- **Backend Automated Tests (`pytest -v`)**: `13 passed in 55.78s` (including real `LinguaLanguageIDProvider`, real offline `facebook/nllb-200-distilled-600M` EN↔ID translation test, full messaging/attachment/translation-failure lifecycle, Alembic `0002_messaging_delivery`, and WebSocket auth + typing test).
+- **Backend Automated Tests (`pytest -v`)**: `14 passed in 36.98s` (including real `LinguaLanguageIDProvider`, real offline `facebook/nllb-200-distilled-600M` EN↔ID translation test, full messaging/attachment/translation-failure lifecycle, Alembic `0002_messaging_delivery`, WebSocket auth + typing test, and demo profile seeding + non-dev guard test).
 - **Mobile TypeScript (`npm run typecheck` / `tsc --noEmit`)**: Passed with 0 errors.
-- **Mobile Automated Tests (`npm test -- --watchAll=false`)**: `2 suites, 8 passed in 35.99s` (`foundation.test.tsx`, `messaging.test.tsx`).
-- **Unified Web Bundle & Live E2E (`expo export --platform web --output-dir ..\backend\web_dist --clear`)**: Bundled cleanly (`2740 modules`) and served from FastAPI at `http://127.0.0.1:8000` (local preview DB migrated to `0002_messaging_delivery`). Live Chromium verification confirmed `HEAD /` (`200 OK`), zero `405`/`422`/console errors, real registration, private search, and live EN→ID NLLB-200 chat translation.
+- **Mobile Automated Tests (`npm test -- --watchAll=false`)**: `2 suites, 9 passed in 46.2 s` (`foundation.test.tsx` including `DemoProfilesCard`, `messaging.test.tsx`).
+- **Unified Web Bundle & Live E2E (`expo export --platform web --output-dir ..\backend\web_dist --clear`)**: Bundled cleanly (`2741 modules`) and served from FastAPI at `http://127.0.0.1:8000` (local preview DB migrated to `0002_messaging_delivery`). Live Chromium verification confirmed `/welcome` Instant Demo Profiles, How SAVERA Works feature cards, 1-tap `alice_demo` login to `/home`, and live EN↔ID NLLB-200 chat translation with `budi_demo` with zero console errors.
 
 

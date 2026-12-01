@@ -1,13 +1,19 @@
-import { render } from "@testing-library/react-native";
+import { render, waitFor } from "@testing-library/react-native";
 import React from "react";
 
+import { DemoProfilesCard } from "@/components/auth/DemoProfilesCard";
 import { TranslationIndicator } from "@/components/ui/TranslationIndicator";
 import { FALLBACK_LANGUAGES } from "@/constants/languages";
 import { apiRequest } from "@/services/apiClient";
+import { authApi } from "@/services/authApi";
 import { useAuthStore } from "@/store/authStore";
 import { ThemeProvider } from "@/theme/ThemeProvider";
 import { BRAND_COLORS, DARK_THEME, LIGHT_THEME } from "@/theme/tokens";
 import type { AuthResponse } from "@/types/api";
+
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ replace: jest.fn(), push: jest.fn(), back: jest.fn() }),
+}));
 
 describe("SAVERA Phase 1 Foundation", () => {
   it("matches exact SAVERA brand color tokens", () => {
@@ -127,5 +133,43 @@ describe("SAVERA Phase 1 Foundation", () => {
     global.fetch = originalFetch;
     await useAuthStore.getState().clearSession();
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
+
+  it("renders instant demo profile options when enabled in development", async () => {
+    const spy = jest.spyOn(authApi, "getDemoProfiles").mockResolvedValue([
+      {
+        username: "alice_demo",
+        email: "alice.demo@savera.app",
+        display_name: "Alice Morgan",
+        country: "United States",
+        native_language: "en",
+        preferred_translation_language: "id",
+        bio: "Demo speaker",
+        password: "SaveraDemo!2026",
+      },
+      {
+        username: "budi_demo",
+        email: "budi.demo@savera.app",
+        display_name: "Budi Santoso",
+        country: "Indonesia",
+        native_language: "id",
+        preferred_translation_language: "en",
+        bio: "Demo speaker",
+        password: "SaveraDemo!2026",
+      },
+    ]);
+
+    const { getByText } = render(
+      <ThemeProvider>
+        <DemoProfilesCard />
+      </ThemeProvider>
+    );
+
+    await waitFor(() => {
+      expect(getByText("Instant Demo Profiles")).toBeTruthy();
+      expect(getByText(/Alice Morgan/)).toBeTruthy();
+      expect(getByText(/Budi Santoso/)).toBeTruthy();
+    });
+    spy.mockRestore();
   });
 });

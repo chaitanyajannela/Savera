@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { DemoProfilesCard } from "@/components/auth/DemoProfilesCard";
 import { SaveraButton } from "@/components/ui/SaveraButton";
 import { SaveraInput } from "@/components/ui/SaveraInput";
 import { SaveraText } from "@/components/ui/SaveraText";
@@ -145,6 +146,10 @@ export default function LoginScreen() {
           />
         </View>
 
+        <View style={styles.demoWrap}>
+          <DemoProfilesCard compact />
+        </View>
+
         <View style={styles.footer}>
           <SaveraText variant="caption" tone="secondary">
             New to SAVERA?{" "}
@@ -180,6 +185,7 @@ const styles = StyleSheet.create({
     marginVertical: 16,
   },
   line: { flex: 1, height: 1 },
+  demoWrap: { marginTop: 18 },
   footer: {
     flexDirection: "row",
     justifyContent: "center",

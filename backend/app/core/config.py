@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     app_name: str = "SAVERA"
     app_env: str = "development"
     app_debug: bool = True
+    enable_demo_profiles: bool = True
     api_v1_prefix: str = "/api/v1"
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [

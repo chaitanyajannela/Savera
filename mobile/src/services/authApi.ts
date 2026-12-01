@@ -2,7 +2,12 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 
 import { apiRequest } from "@/services/apiClient";
-import type { AuthResponse, LanguageListResponse, UserProfile } from "@/types/api";
+import type {
+  AuthResponse,
+  DemoProfileOption,
+  LanguageListResponse,
+  UserProfile,
+} from "@/types/api";
 
 function getDeviceContext() {
   return {
@@ -27,6 +32,9 @@ export interface RegisterPayload {
 export const authApi = {
   getLanguages: () =>
     apiRequest<LanguageListResponse>("/languages", { auth: false }),
+
+  getDemoProfiles: () =>
+    apiRequest<DemoProfileOption[]>("/auth/demo-profiles", { auth: false }),
 
   register: (payload: RegisterPayload) =>
     apiRequest<AuthResponse>("/auth/register", {

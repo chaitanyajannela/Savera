@@ -9,6 +9,7 @@ from app.core.rate_limit import rate_limit
 from app.models.user import User
 from app.schemas.auth import (
     AuthResponse,
+    DemoProfileOut,
     ForgotPasswordRequest,
     GoogleAuthRequest,
     LoginRequest,
@@ -21,9 +22,15 @@ from app.schemas.auth import (
     VerifyEmailRequest,
 )
 from app.schemas.common import MessageResponse
-from app.services import auth_service
+from app.services import auth_service, demo_seed
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+@router.get("/demo-profiles", response_model=list[DemoProfileOut])
+async def get_demo_profiles() -> list[DemoProfileOut]:
+    """List verified quick-start demo accounts (active only in development mode)."""
+    return demo_seed.list_demo_profiles()
 
 
 @router.post(

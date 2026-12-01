@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,12 +9,17 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.ai.registry import ai_registry, register_phase2_ai_providers
 from app.api.v1.router import api_router
 from app.api.v1.ws import router as ws_router
 from app.core.config import BACKEND_DIR, get_settings
+from app.core.database import AsyncSessionLocal
 from app.core.redis import close_redis_client
+from app.services.demo_seed import ensure_demo_profiles
+
+logger = logging.getLogger("savera.app")
 
 
 def _warmup_translation_models() -> None:
@@ -24,13 +30,28 @@ def _warmup_translation_models() -> None:
         ensure_loaded()
 
 
+async def _startup_warmup_and_seed() -> None:
+    settings = get_settings()
+    try:
+        await asyncio.to_thread(_warmup_translation_models)
+    except (RuntimeError, ValueError, OSError) as exc:
+        logger.warning("Background AI warmup skipped: %s", exc)
+
+    if settings.app_env == "development" and settings.enable_demo_profiles:
+        try:
+            async with AsyncSessionLocal() as session:
+                await ensure_demo_profiles(session)
+        except (SQLAlchemyError, RuntimeError, OSError) as exc:
+            logger.warning("Demo profile seed skipped during startup: %s", exc)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings = get_settings()
     Path(settings.local_upload_dir).mkdir(parents=True, exist_ok=True)
     warmup_task: asyncio.Task[None] | None = None
     if settings.app_env != "test":
-        warmup_task = asyncio.create_task(asyncio.to_thread(_warmup_translation_models))
+        warmup_task = asyncio.create_task(_startup_warmup_and_seed())
     try:
         yield
     finally:
