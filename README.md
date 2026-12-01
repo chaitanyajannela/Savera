@@ -31,21 +31,22 @@ savera/
 ├── backend/                 # Python + FastAPI + SQLAlchemy 2.0 + Alembic + Pytest
 │   ├── alembic/
 │   ├── app/
-│   │   ├── ai/              # Interchangeable VAD / STT / LangID / MT / TTS contracts
-│   │   ├── api/v1/          # Health, Auth, Users, Languages, Home overview
+│   │   ├── ai/              # Interchangeable VAD / STT / LangID (Lingua) / MT (NLLB-200) / TTS contracts
+│   │   ├── api/v1/          # Health, Auth, Users, Languages, Home, Messaging, WebSockets
 │   │   ├── core/            # Config, DB, Redis, Argon2id/JWT security, rate limiter, email, uploads
 │   │   ├── models/          # SQLAlchemy ORM models for all tables
+│   │   ├── realtime/        # Authenticated WebSocket ConnectionManager
 │   │   ├── schemas/         # Pydantic v2 validation & serialization
-│   │   └── services/        # Business logic & language capability registry
-│   └── tests/               # Pytest + Alembic migration verification
+│   │   └── services/        # Business logic, messaging, AI translation & language registry
+│   └── tests/               # Pytest + Alembic migration + real NLLB/Lingua tests
 └── mobile/                  # React Native + Expo Custom Dev Build + TypeScript
-    ├── app/                 # Expo Router ((auth), 5-tab (tabs), settings/)
+    ├── app/                 # Expo Router ((auth), 5-tab (tabs), chat/, settings/)
     ├── src/
-    │   ├── components/      # Design system UI + animated waveforms + custom tab bar
+    │   ├── components/      # Design system UI + chat bubbles + voice player + tab bar
     │   ├── constants/       # Config, countries, language capability mirror
-    │   ├── hooks/           # TanStack React Query hooks
-    │   ├── services/        # Typed API client with single-flight JWT refresh rotation
-    │   ├── store/           # Zustand auth, theme, and network state stores
+    │   ├── hooks/           # TanStack React Query & real-time messaging sync hooks
+    │   ├── services/        # REST clients + auto-reconnecting chat WebSocket client
+    │   ├── store/           # Zustand auth, theme, network & realtime stores
     │   ├── theme/           # Light & Midnight Dark semantic tokens
     │   └── types/           # TypeScript API contracts
     └── __tests__/           # Jest unit & component tests

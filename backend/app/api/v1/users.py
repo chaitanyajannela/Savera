@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.models.user import User
 from app.schemas.auth import UserOut, UserPreferenceOut
 from app.schemas.common import MessageResponse, PaginatedResponse
+from app.schemas.messaging import UserLookupOut
 from app.schemas.user import (
     BlockedUserOut,
     DeleteAccountRequest,
@@ -15,9 +16,20 @@ from app.schemas.user import (
     UpdatePreferencesRequest,
     UpdateProfileRequest,
 )
-from app.services import user_service
+from app.services import messaging_service, user_service
 
 router = APIRouter(prefix="/users", tags=["Users & Settings"])
+
+
+@router.get("/search", response_model=list[UserLookupOut])
+async def search_users(
+    q: str = Query(min_length=1, max_length=80),
+    limit: int = Query(default=20, ge=1, le=50),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[UserLookupOut]:
+    """Find private SAVERA contacts by username or display name."""
+    return await messaging_service.search_users(db, current_user, q, limit=limit)
 
 
 @router.get("/me", response_model=UserOut)

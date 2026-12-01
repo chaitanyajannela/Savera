@@ -82,6 +82,7 @@ class Message(Base, UUIDPrimaryKeyMixin):
     __tablename__ = "messages"
     __table_args__ = (
         Index("ix_messages_conversation_created", "conversation_id", "created_at"),
+        Index("ix_messages_sender_client_id", "sender_id", "client_message_id"),
     )
 
     conversation_id: Mapped[uuid.UUID] = mapped_column(
@@ -110,6 +111,7 @@ class Message(Base, UUIDPrimaryKeyMixin):
     client_message_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     is_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now

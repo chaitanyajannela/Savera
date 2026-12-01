@@ -138,3 +138,153 @@ export interface BlockedUserItem {
   reason: string | null;
   created_at: string;
 }
+
+export interface UserLookup {
+  id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  country: string;
+  native_language: string;
+  preferred_translation_language: string;
+  online_status: OnlineStatus | string;
+  last_seen_at: string | null;
+}
+
+export interface ConversationMember {
+  user_id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  role: string;
+  native_language: string;
+  preferred_translation_language: string;
+  online_status: OnlineStatus | string;
+  last_seen_at: string | null;
+  last_read_message_id: string | null;
+}
+
+export interface MessageAttachment {
+  id: string;
+  attachment_type: "image" | "video" | "voice" | "file" | string;
+  storage_key: string;
+  file_name: string;
+  mime_type: string;
+  file_size_bytes: number;
+  duration_ms: number | null;
+  width: number | null;
+  height: number | null;
+}
+
+export interface MessageReactionSummary {
+  emoji: string;
+  count: number;
+  reacted_by_me: boolean;
+}
+
+export interface MessageTranslation {
+  source_language: string;
+  target_language: string;
+  translated_text: string;
+  provider_name: string;
+  created_at: string;
+}
+
+export interface MessageReplyPreview {
+  id: string;
+  sender_id: string | null;
+  sender_name: string;
+  message_type: string;
+  original_text: string | null;
+  is_deleted: boolean;
+}
+
+export interface MessageItem {
+  id: string;
+  conversation_id: string;
+  sender_id: string | null;
+  sender_name: string;
+  sender_avatar_url: string | null;
+  reply_to: MessageReplyPreview | null;
+  forwarded_from_id: string | null;
+  message_type: "text" | "image" | "video" | "voice" | "file" | string;
+  original_text: string | null;
+  detected_language: string | null;
+  client_message_id: string | null;
+  is_edited: boolean;
+  edited_at: string | null;
+  delivered_at: string | null;
+  deleted_at: string | null;
+  created_at: string;
+  translations: MessageTranslation[];
+  attachments: MessageAttachment[];
+  reactions: MessageReactionSummary[];
+  is_read_by_peer: boolean;
+}
+
+export interface ConversationItem {
+  id: string;
+  conversation_type: "direct" | "group";
+  title: string;
+  avatar_url: string | null;
+  is_pinned: boolean;
+  is_muted: boolean;
+  unread_count: number;
+  last_message_at: string | null;
+  last_message: MessageItem | null;
+  peer: UserLookup | null;
+  members: ConversationMember[];
+}
+
+export interface TranslateMessageResponse {
+  message_id: string;
+  status: "translated" | "same_language" | "unavailable";
+  translation: MessageTranslation | null;
+  error_detail: string | null;
+}
+
+export type ChatWsEvent =
+  | { type: "pong" }
+  | { type: "message.created"; conversation_id: string; message: MessageItem }
+  | { type: "message.updated"; conversation_id: string; message: MessageItem }
+  | {
+      type: "message.deleted";
+      conversation_id: string;
+      message_id: string;
+      deleted_at: string | null;
+    }
+  | {
+      type: "message.reaction";
+      conversation_id: string;
+      message_id: string;
+      reactions: MessageReactionSummary[];
+    }
+  | {
+      type: "message.delivered";
+      conversation_id: string;
+      message_ids: string[];
+      delivered_at: string;
+    }
+  | {
+      type: "message.read";
+      conversation_id: string;
+      reader_id: string;
+      last_read_message_id: string | null;
+    }
+  | {
+      type: "message.translated";
+      conversation_id: string;
+      message_id: string;
+      translation: MessageTranslation;
+    }
+  | {
+      type: "typing.start" | "typing.stop";
+      conversation_id: string;
+      user_id: string;
+    }
+  | {
+      type: "presence.updated";
+      user_id: string;
+      online_status: OnlineStatus | string;
+      last_seen_at: string | null;
+    };

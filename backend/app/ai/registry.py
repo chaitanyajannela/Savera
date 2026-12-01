@@ -45,3 +45,14 @@ class AIProviderRegistry:
 
 
 ai_registry = AIProviderRegistry()
+
+
+def register_phase2_ai_providers() -> None:
+    """Register lazy-loaded Phase 2 Language ID and Neural MT providers."""
+    from app.ai.lang_id_lingua import LinguaLanguageIDProvider
+    from app.ai.mt_nllb import NLLBTranslationProvider
+
+    if "lingua" not in ai_registry.lang_id_providers:
+        ai_registry.lang_id_providers["lingua"] = LinguaLanguageIDProvider()
+    if "nllb" not in ai_registry.mt_providers:
+        ai_registry.mt_providers["nllb"] = NLLBTranslationProvider()

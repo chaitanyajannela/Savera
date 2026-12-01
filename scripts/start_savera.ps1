@@ -8,7 +8,7 @@ $WebDistDir = Join-Path $BackendDir "web_dist"
 Write-Host "Building SAVERA web bundle into $WebDistDir..."
 Push-Location $MobileDir
 try {
-    npx expo export --platform web --output-dir $WebDistDir
+    .\node_modules\.bin\expo.cmd export --platform web --output-dir $WebDistDir --clear
 } finally {
     Pop-Location
 }

@@ -21,7 +21,7 @@ async def test_root_and_health_endpoints(client: AsyncClient) -> None:
     assert data["service"] == "SAVERA"
     assert data["database"] == "connected"
     assert data["status"] == "ok"
-    assert data["phase"] == "phase_1_foundation"
+    assert data["phase"] == "phase_2_messaging_translation"
 
 
 @pytest.mark.asyncio
@@ -37,6 +37,12 @@ async def test_languages_endpoint_gates_untested_languages(client: AsyncClient) 
     assert by_code["id"]["release_tier"] == "initial"
     assert by_code["en"]["profile_selectable"] is True
     assert by_code["id"]["profile_selectable"] is True
+    assert by_code["en"]["mt_verified"] is True
+    assert by_code["id"]["mt_verified"] is True
+    assert by_code["en"]["stt_verified"] is False
+    assert by_code["id"]["stt_verified"] is False
+    assert by_code["en"]["tts_verified"] is False
+    assert by_code["id"]["tts_verified"] is False
 
     # Live voice translation readiness remains False until Phase 5 STT+MT+TTS tests pass
     for code in ("en", "id", "hi", "te", "es", "fr", "de", "ja", "ko", "pt"):

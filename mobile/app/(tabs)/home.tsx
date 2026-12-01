@@ -1,5 +1,5 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { type Href, useRouter } from "expo-router";
 import {
   Activity,
   ArrowRight,
@@ -326,17 +326,22 @@ export default function HomeScreen() {
               {summary && summary.recent_conversations.length > 0 ? (
                 <View style={styles.listGap}>
                   {summary.recent_conversations.map((convo) => (
-                    <GlassCard key={convo.id} style={styles.listRow}>
-                      <Avatar name={convo.title} uri={convo.avatar_url} size={44} />
-                      <View style={{ flex: 1 }}>
-                        <SaveraText variant="bodySemi" numberOfLines={1}>
-                          {convo.title}
-                        </SaveraText>
-                        <SaveraText variant="caption" tone="secondary" numberOfLines={1}>
-                          {convo.last_message_preview ?? "No messages yet"}
-                        </SaveraText>
-                      </View>
-                    </GlassCard>
+                    <Pressable
+                      key={convo.id}
+                      onPress={() => router.push(`/chat/${convo.id}` as Href)}
+                    >
+                      <GlassCard style={styles.listRow}>
+                        <Avatar name={convo.title} uri={convo.avatar_url} size={44} />
+                        <View style={{ flex: 1 }}>
+                          <SaveraText variant="bodySemi" numberOfLines={1}>
+                            {convo.title}
+                          </SaveraText>
+                          <SaveraText variant="caption" tone="secondary" numberOfLines={1}>
+                            {convo.last_message_preview ?? "No messages yet"}
+                          </SaveraText>
+                        </View>
+                      </GlassCard>
+                    </Pressable>
                   ))}
                 </View>
               ) : (
@@ -344,6 +349,8 @@ export default function HomeScreen() {
                   icon={<MessageCircle size={22} color={theme.colors.primary} />}
                   title="No recent conversations"
                   description="Your private one-to-one and group chats will appear here once started."
+                  actionLabel="Start Conversation"
+                  onAction={() => router.push("/chat/new" as Href)}
                 />
               )}
             </View>

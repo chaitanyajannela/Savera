@@ -43,8 +43,11 @@ def test_alembic_upgrade_and_downgrade(tmp_path: Path, monkeypatch) -> None:
     command.upgrade(alembic_cfg, "head")
 
     sync_engine = create_engine(f"sqlite:///{db_file.as_posix()}")
-    tables = set(inspect(sync_engine).get_table_names())
+    inspector = inspect(sync_engine)
+    tables = set(inspector.get_table_names())
     assert REQUIRED_CORE_TABLES.issubset(tables)
+    message_columns = {col["name"] for col in inspector.get_columns("messages")}
+    assert "delivered_at" in message_columns
 
     command.downgrade(alembic_cfg, "base")
     tables_after = set(inspect(sync_engine).get_table_names())

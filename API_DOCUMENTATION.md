@@ -19,7 +19,7 @@ Verifies service, database, and Redis connectivity.
   "environment": "development",
   "database": "connected",
   "redis": "connected",
-  "phase": "phase_1_foundation"
+  "phase": "phase_2_messaging_translation"
 }
 ```
 
@@ -101,3 +101,59 @@ Paginated (`limit`, `offset`) list of user's call history.
 
 ### `GET /home/contacts` *(Auth Required)*
 Paginated (`limit`, `offset`) list of confirmed friends.
+
+---
+
+## Private Messaging & AI Message Translation (Phase 2)
+
+### `GET /users/search?q=&limit=20` *(Auth Required)*
+Private member lookup by `@username` or `display_name` (never exposes public social feeds).
+
+### `GET /conversations` *(Auth Required)*
+Paginated (`limit`, `offset`) list of private 1:1 and invited group chats, ordered pinned-first then by `last_message_at`, including unread counts and peer/member metadata.
+
+### `POST /conversations/direct` *(Auth Required)*
+- **Body**: `{ "peer_user_id": "<uuid>" }`.
+- Creates or resumes the deduplicated 1:1 conversation (`direct_pair_key`).
+
+### `POST /conversations/group` *(Auth Required)*
+- **Body**: `{ "title": "...", "member_ids": ["<uuid>"] }`.
+- Creates an exclusively private invited group conversation.
+
+### `GET /conversations/{id}`, `PATCH /conversations/{id}/pin`, `PATCH /conversations/{id}/mute` *(Auth Required)*
+Fetch conversation metadata or toggle `enabled` boolean for `is_pinned` / `is_muted`.
+
+### `GET /conversations/{id}/messages?limit=40&before_id=` *(Auth Required)*
+Returns chronological `MessageOut` items with separate `original_text`, `detected_language`, cached `translations[]`, `attachments[]`, `reactions[]`, `delivered_at`, and `is_read_by_peer`.
+
+### `GET /conversations/{id}/messages/search?q=` *(Auth Required)*
+Searches both original and translated message content inside the conversation.
+
+### `POST /conversations/{id}/messages` *(Auth Required, Rate limit `60/60s`)*
+- **Body**: `{ "message_type": "text", "original_text": "...", "reply_to_id"?: "<uuid>", "client_message_id"?: "..." }`.
+- Identifies language with `LinguaLanguageIDProvider`, preserves immutable `original_text`, and runs real `NLLBTranslationProvider` (`facebook/nllb-200-distilled-600M`) auto-translation for recipients with `auto_translate_messages` enabled. Never blocks or fails the send if MT fails.
+
+### `POST /conversations/{id}/attachments` *(Auth Required, Rate limit `20/60s`)*
+Multipart upload (`attachment_type`: `image` | `video` | `voice` | `file`, `file`, optional `caption`, `duration_ms`, `reply_to_id`) up to 25 MB; blocks executables.
+
+### `PATCH /conversations/{id}/messages/{msg_id}` / `DELETE /conversations/{id}/messages/{msg_id}` *(Auth Required)*
+Sender-only text edit (marks `is_edited = true`) or soft-delete (`deleted_at`).
+
+### `POST /conversations/{id}/messages/{msg_id}/forward` & `.../reactions` *(Auth Required)*
+Forward messages into another private conversation where the user is a member, or toggle emoji reactions (`{ "emoji": "❤️" }`).
+
+### `POST /conversations/{id}/messages/{msg_id}/translate` *(Auth Required, Rate limit `40/60s`)*
+- **Body**: `{ "target_language": "id"|"en", "source_language"?: "..." }`.
+- Returns `{ "message_id", "status": "translated"|"same_language"|"unavailable", "translation", "error_detail" }`. Never mutates `original_text`.
+
+### `POST /conversations/{id}/read` *(Auth Required)*
+- **Body**: `{ "last_read_message_id"?: "<uuid>" }`. Resets unread count and emits `message.read` if `read_receipts_enabled`.
+
+---
+
+## Real-Time WebSocket Channel
+
+### `WS /ws/chat?token=<access_token>`
+- Unauthenticated or invalid JWT closes with code `4001`.
+- **Client → Server**: `{ "type": "ping" }`, `{ "type": "typing.start" | "typing.stop", "conversation_id": "<uuid>" }`.
+- **Server → Client**: `pong`, `message.created`, `message.updated`, `message.deleted`, `message.reaction`, `message.delivered`, `message.read`, `message.translated`, `typing.start`, `typing.stop`, `presence.updated`.

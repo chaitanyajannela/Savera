@@ -29,3 +29,30 @@
 - **Expo Web Bundle (`expo export --platform web` & `expo start --web`)**: Bundled cleanly (`2772 modules`) and served live at `http://localhost:8081` against FastAPI backend at `http://127.0.0.1:8000`.
 - **Android Emulator Pending Host Prerequisites**: Native Android emulator execution (`npx expo run:android`) could not run yet because this host currently has no Android SDK, `android` CLI, `adb`, `emulator`, JDK, or Docker/PostgreSQL/Redis installed.
 
+---
+
+## Phase 2 — Real-Time Messaging & AI Message Translation
+
+### Modules Completed in Phase 2
+1. **Database & Storage Updates (`backend/`)**:
+   - Added `messages.delivered_at` and index `ix_messages_sender_client_id` via Alembic migration `0002_messaging_delivery`.
+   - Implemented `save_chat_attachment` supporting `image`, `video`, `voice`, and `file` uploads up to 25 MB while blocking executable extensions.
+2. **Real Offline AI Providers (`backend/app/ai/`)**:
+   - `LinguaLanguageIDProvider` (`lingua-language-detector`) for offline language identification across SAVERA's 10 language ISO codes.
+   - `NLLBTranslationProvider` (`facebook/nllb-200-distilled-600M` via `transformers` & CPU `torch`, cached under `backend/.model_cache` on `D:\`).
+   - Preserved immutable `messages.original_text` in PostgreSQL/SQLite alongside `message_translations`; promoted `mt_verified=True` for `en` and `id` in `language_registry.py` after real neural inference verification while keeping `stt_verified`, `tts_verified`, and `is_live_translation_ready` as `False` until Phase 5.
+3. **Real-Time Messaging & WebSocket Sync (`backend/app/realtime/`, `services/`, `api/v1/`)**:
+   - Private user search (`GET /api/v1/users/search`), 1:1 deduplication (`POST /conversations/direct`), exclusively private invited group creation (`POST /conversations/group`), pin/mute toggles, paginated messages (`before_id`), full-text search across original & translated text, reply, edit, soft-delete, forward, emoji reactions, read receipts, and on-demand translation (`POST /conversations/{id}/messages/{msg_id}/translate`) with non-blocking graceful fallback on failure.
+   - Authenticated `WS /ws/chat?token=...` channel with multi-device `ConnectionManager` broadcasting `message.created`, `message.updated`, `message.deleted`, `message.reaction`, `message.delivered`, `message.read`, `message.translated`, `typing.start`/`typing.stop`, and `presence.updated`.
+4. **Mobile Messaging & Translation UI (`mobile/`)**:
+   - Added `messagingApi.ts`, `wsClient.ts` (exponential backoff reconnect & heartbeat), `chatRealtimeStore.ts`, and `useMessagingQueries.ts` (`syncWsEventToCache`, `getViewerTargetLanguage`, React Query mutations).
+   - Built `app/(tabs)/chats.tsx` (live sync pill, search, filters, pin/mute actions, unread counts, translated previews), `app/chat/new.tsx` (private 1:1 & invited group creator), and `app/chat/[id].tsx` (`MessageBubble.tsx`, `VoiceAttachmentPlayer.tsx`, `ChatModals.tsx` — original + translated separation, toggle original/translation, copy translation via `expo-clipboard`, listen aloud via `expo-speech`, emoji picker, reactions, reply, edit, delete, forward modal, search-in-chat, image/video/document uploads, `expo-av` voice note recording/playback, typing indicator, Sent/Delivered/Read receipts).
+
+### Phase 2 Verification Results
+- **Backend Lint (`ruff check app tests`)**: `All checks passed!`
+- **Backend Automated Tests (`pytest -v`)**: `13 passed in 55.78s` (including real `LinguaLanguageIDProvider`, real offline `facebook/nllb-200-distilled-600M` EN↔ID translation test, full messaging/attachment/translation-failure lifecycle, Alembic `0002_messaging_delivery`, and WebSocket auth + typing test).
+- **Mobile TypeScript (`npm run typecheck` / `tsc --noEmit`)**: Passed with 0 errors.
+- **Mobile Automated Tests (`npm test -- --watchAll=false`)**: `2 suites, 8 passed in 35.99s` (`foundation.test.tsx`, `messaging.test.tsx`).
+- **Unified Web Bundle & Live E2E (`expo export --platform web --output-dir ..\backend\web_dist --clear`)**: Bundled cleanly (`2740 modules`) and served from FastAPI at `http://127.0.0.1:8000` (local preview DB migrated to `0002_messaging_delivery`). Live Chromium verification confirmed `HEAD /` (`200 OK`), zero `405`/`422`/console errors, real registration, private search, and live EN→ID NLLB-200 chat translation.
+
+

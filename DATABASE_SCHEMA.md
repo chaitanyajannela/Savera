@@ -151,7 +151,7 @@ Stores pending, accepted, rejected, or cancelled friend invitations.
 ---
 
 ### 2.9 `messages`, `message_translations`, `message_attachments`, `message_reactions`
-- **`messages`**: Preserves immutable `original_text` separately from translations (`id`, `conversation_id`, `sender_id` (`SET NULL`), `reply_to_id` (`SET NULL`), `forwarded_from_id` (`SET NULL`), `message_type` (`text`, `voice`, `image`, `video`, `file`, `system`), `original_text`, `detected_language`, `client_message_id`, `is_edited`, `edited_at`, `deleted_at`, `created_at`).
+- **`messages`**: Preserves immutable `original_text` separately from translations (`id`, `conversation_id`, `sender_id` (`SET NULL`), `reply_to_id` (`SET NULL`), `forwarded_from_id` (`SET NULL`), `message_type` (`text`, `voice`, `image`, `video`, `file`, `system`), `original_text`, `detected_language`, `client_message_id`, `is_edited`, `edited_at`, `delivered_at`, `deleted_at`, `created_at`). Indexed on `(sender_id, client_message_id)` via `ix_messages_sender_client_id` (Alembic `0002_messaging_delivery`).
 - **`message_translations`**: `(id, message_id (CASCADE), target_language, translated_text, source_language, provider_name, created_at)` with `UNIQUE(message_id, target_language)`. Never overwrites `messages.original_text`.
 - **`message_attachments`**: `(id, message_id (CASCADE), attachment_type, storage_key, file_name, mime_type, file_size_bytes, duration_ms, width, height, created_at)`.
 - **`message_reactions`**: `(id, message_id (CASCADE), user_id (CASCADE), emoji, created_at)` with `UNIQUE(message_id, user_id, emoji)`.

@@ -16,7 +16,7 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from "@expo-google-fonts/plus-jakarta-sans";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { Slot, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -26,7 +26,10 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
+import { syncWsEventToCache } from "@/hooks/useMessagingQueries";
+import { chatWsClient } from "@/services/wsClient";
 import { useAuthStore } from "@/store/authStore";
+import { useChatRealtimeStore } from "@/store/chatRealtimeStore";
 import { useNetworkStore } from "@/store/networkStore";
 import { useThemeStore } from "@/store/themeStore";
 import { ThemeProvider, useSaveraTheme } from "@/theme";
@@ -35,8 +38,11 @@ function RootNavigator() {
   const theme = useSaveraTheme();
   const router = useRouter();
   const segments = useSegments();
+  const queryClient = useQueryClient();
   const isHydrated = useAuthStore((s) => s.isHydrated);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const userId = useAuthStore((s) => s.user?.id);
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -49,6 +55,21 @@ function RootNavigator() {
       router.replace("/(tabs)/home");
     }
   }, [isAuthenticated, isHydrated, router, segments]);
+
+  useEffect(() => {
+    if (!isHydrated || !isAuthenticated || !accessToken) {
+      chatWsClient.disconnect();
+      useChatRealtimeStore.getState().reset();
+      return;
+    }
+    chatWsClient.connect(accessToken);
+    const unsubscribe = chatWsClient.subscribe((event) => {
+      syncWsEventToCache(queryClient, event, userId);
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [accessToken, isAuthenticated, isHydrated, queryClient, userId]);
 
   return (
     <View

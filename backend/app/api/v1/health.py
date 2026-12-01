@@ -23,5 +23,5 @@ async def health_check(db: AsyncSession = Depends(get_db)) -> dict:
         "environment": settings.app_env,
         "database": db_status,
         "redis": redis_status,
-        "phase": "phase_1_foundation",
+        "phase": "phase_2_messaging_translation",
     }

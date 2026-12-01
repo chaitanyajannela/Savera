@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     storage_backend: str = "local"
     local_upload_dir: Path = BACKEND_DIR / "uploads"
     max_avatar_upload_bytes: int = 5 * 1024 * 1024
+    max_attachment_upload_bytes: int = 25 * 1024 * 1024
 
     # Email / SMTP
     smtp_host: str = ""
@@ -66,10 +67,12 @@ class Settings(BaseSettings):
     # Google OAuth
     google_oauth_client_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
-    # AI Pipeline provider selection (Phase 5)
+    # AI Pipeline provider selection (Phase 2 MT + Phase 5 Voice)
+    model_cache_dir: Path = BACKEND_DIR / ".model_cache"
     vad_provider: str = "silero"
     stt_provider: str = "faster_whisper"
     mt_provider: str = "nllb"
+    mt_model_name: str = "facebook/nllb-200-distilled-600M"
     tts_provider: str = "piper"
 
     @field_validator("cors_origins", "google_oauth_client_ids", mode="before")

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,17 +9,34 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.ai.registry import ai_registry, register_phase2_ai_providers
 from app.api.v1.router import api_router
+from app.api.v1.ws import router as ws_router
 from app.core.config import BACKEND_DIR, get_settings
 from app.core.redis import close_redis_client
+
+
+def _warmup_translation_models() -> None:
+    register_phase2_ai_providers()
+    mt_provider = ai_registry.get_mt("nllb")
+    ensure_loaded = getattr(mt_provider, "_ensure_loaded", None)
+    if callable(ensure_loaded):
+        ensure_loaded()
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings = get_settings()
     Path(settings.local_upload_dir).mkdir(parents=True, exist_ok=True)
-    yield
-    await close_redis_client()
+    warmup_task: asyncio.Task[None] | None = None
+    if settings.app_env != "test":
+        warmup_task = asyncio.create_task(asyncio.to_thread(_warmup_translation_models))
+    try:
+        yield
+    finally:
+        if warmup_task is not None and not warmup_task.done():
+            warmup_task.cancel()
+        await close_redis_client()
 
 
 def create_app() -> FastAPI:
@@ -44,6 +62,7 @@ def create_app() -> FastAPI:
     app.mount("/uploads", StaticFiles(directory=str(upload_dir)), name="uploads")
 
     app.include_router(api_router, prefix=settings.api_v1_prefix)
+    app.include_router(ws_router)
 
     @app.get("/api", tags=["Root"])
     async def api_info() -> dict[str, str]:
@@ -63,7 +82,7 @@ def create_app() -> FastAPI:
     if assets_dir.is_dir():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="web-assets")
 
-    @app.get("/", tags=["Root"], response_model=None)
+    @app.api_route("/", methods=["GET", "HEAD"], tags=["Root"], response_model=None)
     async def root(request: Request):
         accept = request.headers.get("accept", "")
         index_html = web_dist_dir / "index.html"
@@ -80,7 +99,7 @@ def create_app() -> FastAPI:
 
     @app.get("/{spa_path:path}", include_in_schema=False)
     async def spa_fallback(spa_path: str):
-        if spa_path.startswith(("api/", "docs", "openapi.json", "redoc", "uploads/")):
+        if spa_path.startswith(("api/", "ws/", "docs", "openapi.json", "redoc", "uploads/")):
             raise HTTPException(status_code=404, detail="Not Found")
 
         if settings.app_env != "test" and web_dist_dir.is_dir():
