@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.ai.interfaces import (
+    LanguageIDProvider,
+    STTProvider,
+    TranslationProvider,
+    TTSProvider,
+    VADProvider,
+)
+
+
+@dataclass
+class AIProviderRegistry:
+    """Registry allowing AI providers to be swapped independently of calling/messaging."""
+
+    vad_providers: dict[str, VADProvider]
+    stt_providers: dict[str, STTProvider]
+    lang_id_providers: dict[str, LanguageIDProvider]
+    mt_providers: dict[str, TranslationProvider]
+    tts_providers: dict[str, TTSProvider]
+
+    def __init__(self) -> None:
+        self.vad_providers = {}
+        self.stt_providers = {}
+        self.lang_id_providers = {}
+        self.mt_providers = {}
+        self.tts_providers = {}
+
+    def get_vad(self, name: str) -> VADProvider | None:
+        return self.vad_providers.get(name)
+
+    def get_stt(self, name: str) -> STTProvider | None:
+        return self.stt_providers.get(name)
+
+    def get_lang_id(self, name: str) -> LanguageIDProvider | None:
+        return self.lang_id_providers.get(name)
+
+    def get_mt(self, name: str) -> TranslationProvider | None:
+        return self.mt_providers.get(name)
+
+    def get_tts(self, name: str) -> TTSProvider | None:
+        return self.tts_providers.get(name)
+
+
+ai_registry = AIProviderRegistry()
