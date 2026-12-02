@@ -7,6 +7,7 @@ import {
   BellOff,
   FileText,
   Image as ImageIcon,
+  Languages,
   Mic,
   Paperclip,
   Phone,
@@ -41,6 +42,7 @@ import { MessageBubble } from "@/components/chat/MessageBubble";
 import { AnimatedWaveform } from "@/components/ui/AnimatedWaveform";
 import { Avatar } from "@/components/ui/Avatar";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { LanguageSetupModal } from "@/components/ui/LanguageSetupModal";
 import { SaveraText } from "@/components/ui/SaveraText";
 import { ErrorState, LoadingState } from "@/components/ui/ScreenState";
 import {
@@ -58,6 +60,7 @@ import {
   useTranslateMessageMutation,
   useUploadAttachmentMutation,
 } from "@/hooks/useMessagingQueries";
+import { useUpdateProfileMutation } from "@/hooks/useSaveraQueries";
 import { useInitiateCallMutation } from "@/hooks/useSocialAndCallQueries";
 import { ApiError } from "@/services/apiClient";
 import { saveraCallController } from "@/services/callController";
@@ -111,11 +114,14 @@ export default function ChatThreadScreen() {
   const markRead = useMarkConversationReadMutation(conversationId);
   const pinConvo = usePinConversationMutation();
   const muteConvo = useMuteConversationMutation();
+  const updateProfile = useUpdateProfileMutation();
   const initiateCall = useInitiateCallMutation();
 
   const [olderMessages, setOlderMessages] = useState<MessageItem[]>([]);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [startingCall, setStartingCall] = useState(false);
+  const [showLanguageModal, setShowLanguageModal] = useState(false);
+  const [pendingCallType, setPendingCallType] = useState<"voice" | "video" | null>(null);
 
   const [draftText, setDraftText] = useState("");
   const [showAutoTranslations, setShowAutoTranslations] = useState(true);
@@ -213,19 +219,27 @@ export default function ChatThreadScreen() {
     }
   };
 
-  const handleStartCall = async (callType: "voice" | "video") => {
+  const handleStartCall = (callType: "voice" | "video") => {
     if (!convo?.peer || !currentUser || !accessToken || startingCall) return;
-    setStartingCall(true);
     triggerLightHaptic();
+    setPendingCallType(callType);
+  };
+
+  const confirmStartCall = async (spokenLanguage: string, targetLanguage: string) => {
+    if (!convo?.peer || !currentUser || !accessToken || !pendingCallType || startingCall) return;
+    setStartingCall(true);
     try {
       const created = await initiateCall.mutateAsync({
         callee_user_id: convo.peer.id,
-        call_type: callType,
+        call_type: pendingCallType,
         conversation_id: convo.id,
         ai_translation_enabled: true,
         translation_mode: currentUser.preferences?.default_translation_mode ?? "voice_and_subtitles",
+        spoken_language: spokenLanguage,
+        target_language: targetLanguage,
       });
       await saveraCallController.initializeActiveSession(created, currentUser.id, accessToken);
+      setPendingCallType(null);
       router.push(`/call/${created.id}` as Href);
     } catch (err) {
       notifyMessage("Call unavailable", err instanceof Error ? err.message : "Could not start call.");
@@ -520,7 +534,11 @@ export default function ChatThreadScreen() {
           showStatusDot={convo?.conversation_type === "direct"}
         />
 
-        <View style={styles.headerTitleBox}>
+        <Pressable
+          onPress={() => setShowLanguageModal(true)}
+          style={styles.headerTitleBox}
+          accessibilityLabel="Change chat translation languages"
+        >
           <SaveraText variant="bodySemi" numberOfLines={1}>
             {convo?.title ?? "Conversation"}
           </SaveraText>
@@ -531,13 +549,13 @@ export default function ChatThreadScreen() {
           >
             {subtitleText}
           </SaveraText>
-        </View>
+        </Pressable>
 
         <View style={styles.headerActions}>
           {convo?.conversation_type === "direct" && convo.peer ? (
             <>
               <Pressable
-                onPress={() => void handleStartCall("voice")}
+                onPress={() => handleStartCall("voice")}
                 disabled={startingCall}
                 hitSlop={6}
                 accessibilityLabel="Voice call"
@@ -545,7 +563,7 @@ export default function ChatThreadScreen() {
                 <Phone size={18} color={theme.colors.mint} />
               </Pressable>
               <Pressable
-                onPress={() => void handleStartCall("video")}
+                onPress={() => handleStartCall("video")}
                 disabled={startingCall}
                 hitSlop={6}
                 accessibilityLabel="Video call"
@@ -554,6 +572,14 @@ export default function ChatThreadScreen() {
               </Pressable>
             </>
           ) : null}
+
+          <Pressable
+            onPress={() => setShowLanguageModal(true)}
+            hitSlop={6}
+            accessibilityLabel="Choose spoken and target languages"
+          >
+            <Languages size={17} color={theme.colors.textSecondary} />
+          </Pressable>
 
           <Pressable
             onPress={() => {
@@ -1051,6 +1077,41 @@ export default function ChatThreadScreen() {
       />
 
       <ImageLightboxModal uri={previewImageUri} onClose={() => setPreviewImageUri(null)} />
+
+      <LanguageSetupModal
+        visible={showLanguageModal}
+        title="Chat Translation Languages"
+        subtitle="Set the language you write/speak and the language incoming messages should translate into."
+        spokenQuestion="1. What language do you write & speak?"
+        targetQuestion="2. Translate incoming messages into:"
+        initialSpoken={currentUser?.native_language ?? "en"}
+        initialTarget={currentUser?.preferred_translation_language ?? "id"}
+        busy={updateProfile.isPending}
+        onConfirm={async ({ spokenLanguage, targetLanguage }) => {
+          await updateProfile.mutateAsync({
+            native_language: spokenLanguage,
+            preferred_translation_language: targetLanguage,
+          });
+          setShowLanguageModal(false);
+        }}
+        onClose={() => setShowLanguageModal(false)}
+      />
+
+      <LanguageSetupModal
+        visible={pendingCallType !== null}
+        title={pendingCallType === "video" ? "Video Call Languages" : "Voice Call Languages"}
+        subtitle={`Choose what language you speak and what language ${convo?.peer?.display_name ?? "your contact"}'s voice translates into.`}
+        spokenQuestion="1. What language will you speak?"
+        targetQuestion="2. Translate what you hear & read into:"
+        initialSpoken={currentUser?.native_language ?? "en"}
+        initialTarget={currentUser?.native_language ?? "en"}
+        confirmLabel={pendingCallType === "video" ? "Start Video Call" : "Start Voice Call"}
+        busy={startingCall}
+        onConfirm={({ spokenLanguage, targetLanguage }) =>
+          confirmStartCall(spokenLanguage, targetLanguage)
+        }
+        onClose={() => setPendingCallType(null)}
+      />
     </SafeAreaView>
   );
 }

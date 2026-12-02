@@ -72,7 +72,7 @@ export function LanguagePickerModal({
                     <SaveraText variant="bodySemi">{item.name}</SaveraText>
                     <SaveraText variant="caption" tone="secondary">
                       {item.native_name}
-                      {disabled ? " • Testing pending (Phase 5)" : ""}
+                      {disabled ? " • Coming soon" : ""}
                     </SaveraText>
                   </View>
                 </View>

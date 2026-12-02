@@ -30,6 +30,7 @@ import { AnimatedWaveform } from "@/components/ui/AnimatedWaveform";
 import { Avatar } from "@/components/ui/Avatar";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { LanguagePairBadge } from "@/components/ui/LanguagePairBadge";
+import { LanguageSetupModal } from "@/components/ui/LanguageSetupModal";
 import { SaveraText } from "@/components/ui/SaveraText";
 import { TRANSLATION_MODE_DETAILS } from "@/constants/languages";
 import { useCallDetailQuery } from "@/hooks/useSocialAndCallQueries";
@@ -94,6 +95,7 @@ export default function ActiveCallScreen() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [replayingId, setReplayingId] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
+  const [showLangSetup, setShowLangSetup] = useState(false);
   const wasActiveRef = useRef(false);
 
   const displayCall = activeCall ?? fetchedCall ?? null;
@@ -162,8 +164,9 @@ export default function ActiveCallScreen() {
   const peer = displayCall?.peer ?? null;
   const peerName = peer?.display_name ?? "SAVERA Contact";
   const isVideoCall = displayCall?.call_type === "video";
-  const myLang = currentUser?.native_language ?? "en";
-  const peerLang = peer?.native_language ?? currentUser?.preferred_translation_language ?? "id";
+  const myParticipant = displayCall?.participants.find((p) => p.user_id === currentUser?.id);
+  const mySpokenLang = myParticipant?.spoken_language ?? currentUser?.native_language ?? "en";
+  const myListenLang = myParticipant?.target_language ?? currentUser?.native_language ?? "en";
 
   const qualityColor = useMemo(() => {
     if (connectionQuality === "excellent") return theme.colors.mint;
@@ -366,7 +369,16 @@ export default function ActiveCallScreen() {
           </View>
 
           <View style={styles.pairAndWaveRow}>
-            <LanguagePairBadge nativeCode={myLang} targetCode={peerLang} />
+            <Pressable
+              onPress={() => setShowLangSetup(true)}
+              style={styles.langChangeBtn}
+              accessibilityLabel="Change call spoken and target languages"
+            >
+              <LanguagePairBadge nativeCode={mySpokenLang} targetCode={myListenLang} />
+              <SaveraText variant="meta" tone="mint" style={{ fontSize: 10 }}>
+                CHANGE
+              </SaveraText>
+            </Pressable>
             <View style={{ flex: 1 }} />
             <AnimatedWaveform
               active={aiTranslationEnabled && (isSpeakingAi || displayCall?.status === "active")}
@@ -640,6 +652,25 @@ export default function ActiveCallScreen() {
           </Pressable>
         </View>
       </SafeAreaView>
+
+      <LanguageSetupModal
+        visible={showLangSetup}
+        title="Call Translation Languages"
+        subtitle="Update what language you speak and what language incoming speech translates into mid-call."
+        spokenQuestion="1. What language are you speaking?"
+        targetQuestion="2. Translate what you hear & read into:"
+        initialSpoken={mySpokenLang}
+        initialTarget={myListenLang}
+        confirmLabel="Apply Languages"
+        onConfirm={async ({ spokenLanguage, targetLanguage }) => {
+          await saveraCallController.setTranslationPreferences({
+            spokenLanguage,
+            targetLanguage,
+          });
+          setShowLangSetup(false);
+        }}
+        onClose={() => setShowLangSetup(false)}
+      />
     </LinearGradient>
   );
 }
@@ -710,6 +741,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   pairAndWaveRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  langChangeBtn: { flexDirection: "row", alignItems: "center", gap: 6 },
   modeSelectorRow: { flexDirection: "row", gap: 6 },
   modePill: {
     flex: 1,

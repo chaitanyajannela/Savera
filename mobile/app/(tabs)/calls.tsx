@@ -22,6 +22,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "@/components/ui/Avatar";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { LanguagePairBadge } from "@/components/ui/LanguagePairBadge";
+import { LanguageSetupModal } from "@/components/ui/LanguageSetupModal";
 import { SaveraText } from "@/components/ui/SaveraText";
 import {
   EmptyState,
@@ -65,6 +66,10 @@ export default function CallsScreen() {
   const [filter, setFilter] = useState<"all" | "missed">("all");
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [busyPeerId, setBusyPeerId] = useState<string | null>(null);
+  const [pendingCall, setPendingCall] = useState<{
+    peerUserId: string;
+    callType: "voice" | "video";
+  } | null>(null);
 
   const { data: callsData, isLoading, isRefetching, error, refetch } = useCallsHistoryQuery();
   const { data: contactsOverview } = useContactsOverviewQuery();
@@ -85,19 +90,28 @@ export default function CallsScreen() {
     return raw;
   }, [callsData?.items, filter]);
 
-  const handleStartCall = async (peerUserId: string, callType: "voice" | "video") => {
+  const handleStartCall = (peerUserId: string, callType: "voice" | "video") => {
     if (!user || !accessToken || busyPeerId) return;
+    triggerLightHaptic();
+    setPendingCall({ peerUserId, callType });
+  };
+
+  const confirmStartCall = async (spokenLanguage: string, targetLanguage: string) => {
+    if (!pendingCall || !user || !accessToken || busyPeerId) return;
+    const { peerUserId, callType } = pendingCall;
     setBusyPeerId(peerUserId);
     setErrorBanner(null);
-    triggerLightHaptic();
     try {
       const created = await initiateCall.mutateAsync({
         callee_user_id: peerUserId,
         call_type: callType,
         ai_translation_enabled: true,
         translation_mode: user.preferences?.default_translation_mode ?? "voice_and_subtitles",
+        spoken_language: spokenLanguage,
+        target_language: targetLanguage,
       });
       await saveraCallController.initializeActiveSession(created, user.id, accessToken);
+      setPendingCall(null);
       router.push(`/call/${created.id}` as Href);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "Could not place call.");
@@ -349,6 +363,22 @@ export default function CallsScreen() {
           />
         )}
       </View>
+
+      <LanguageSetupModal
+        visible={pendingCall !== null}
+        title={pendingCall?.callType === "video" ? "Video Call Languages" : "Voice Call Languages"}
+        subtitle="Confirm what language you will speak and what language incoming speech & subtitles should translate to."
+        spokenQuestion="1. What language will you speak on this call?"
+        targetQuestion="2. Translate what you hear & read into:"
+        initialSpoken={user?.native_language ?? "en"}
+        initialTarget={user?.native_language ?? "en"}
+        confirmLabel={pendingCall?.callType === "video" ? "Start Video Call" : "Start Voice Call"}
+        busy={Boolean(busyPeerId)}
+        onConfirm={({ spokenLanguage, targetLanguage }) =>
+          confirmStartCall(spokenLanguage, targetLanguage)
+        }
+        onClose={() => setPendingCall(null)}
+      />
     </SafeAreaView>
   );
 }

@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowRight,
   Bell,
+  Languages,
   MailWarning,
   MessageCircle,
   Phone,
@@ -11,7 +12,7 @@ import {
   Users,
   Video,
 } from "lucide-react-native";
-import React from "react";
+import React, { useState } from "react";
 import {
   FlatList,
   Pressable,
@@ -26,6 +27,7 @@ import { AnimatedWaveform } from "@/components/ui/AnimatedWaveform";
 import { Avatar } from "@/components/ui/Avatar";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { LanguagePairBadge } from "@/components/ui/LanguagePairBadge";
+import { LanguageSetupModal } from "@/components/ui/LanguageSetupModal";
 import { SaveraButton } from "@/components/ui/SaveraButton";
 import { SaveraText } from "@/components/ui/SaveraText";
 import {
@@ -34,7 +36,12 @@ import {
   LoadingState,
   OfflineState,
 } from "@/components/ui/ScreenState";
-import { useHomeSummaryQuery, useMeQuery } from "@/hooks/useSaveraQueries";
+import { getLanguageDisplay } from "@/constants/languages";
+import {
+  useHomeSummaryQuery,
+  useMeQuery,
+  useUpdateProfileMutation,
+} from "@/hooks/useSaveraQueries";
 import { useAuthStore } from "@/store/authStore";
 import { useNetworkStore } from "@/store/networkStore";
 import { useSaveraTheme } from "@/theme";
@@ -54,6 +61,8 @@ export default function HomeScreen() {
   const checkNow = useNetworkStore((s) => s.checkNow);
 
   useMeQuery();
+  const updateProfile = useUpdateProfileMutation();
+  const [showLanguageModal, setShowLanguageModal] = useState(false);
   const {
     data: summary,
     isLoading,
@@ -61,6 +70,9 @@ export default function HomeScreen() {
     error,
     refetch,
   } = useHomeSummaryQuery();
+
+  const spokenDisplay = getLanguageDisplay(user?.native_language ?? "en");
+  const targetDisplay = getLanguageDisplay(user?.preferred_translation_language ?? "id");
 
   const handleRefresh = async () => {
     await checkNow();
@@ -90,12 +102,16 @@ export default function HomeScreen() {
               {user?.display_name ?? "SAVERA Member"}
             </SaveraText>
             {user ? (
-              <View style={styles.pairWrap}>
+              <Pressable
+                onPress={() => setShowLanguageModal(true)}
+                style={styles.pairWrap}
+                accessibilityLabel="Change your spoken and translation languages"
+              >
                 <LanguagePairBadge
                   nativeCode={user.native_language}
                   targetCode={user.preferred_translation_language}
                 />
-              </View>
+              </Pressable>
             ) : null}
           </View>
           <Pressable
@@ -173,6 +189,35 @@ export default function HomeScreen() {
             rightIcon={<ArrowRight size={18} color="#FFFFFF" />}
           />
         </LinearGradient>
+
+        {/* Interactive Language Pair Prompt */}
+        {user ? (
+          <Pressable
+            onPress={() => setShowLanguageModal(true)}
+            style={[
+              styles.langSetupCard,
+              {
+                backgroundColor: theme.colors.surfaceElevated,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radii.lg,
+              },
+            ]}
+            accessibilityLabel="Choose spoken and translation languages"
+          >
+            <View style={[styles.bentoIcon, { backgroundColor: theme.colors.primarySoft, marginBottom: 0 }]}>
+              <Languages size={19} color={theme.colors.primary} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <SaveraText variant="bodySemi">Your Translation Languages</SaveraText>
+              <SaveraText variant="caption" tone="secondary" numberOfLines={1}>
+                Speak: {spokenDisplay.name} • Translate to: {targetDisplay.name}
+              </SaveraText>
+            </View>
+            <SaveraText variant="meta" tone="accent">
+              CHANGE
+            </SaveraText>
+          </Pressable>
+        ) : null}
 
         {/* Quick-Start Bento Controls */}
         <View style={styles.bentoRow}>
@@ -426,6 +471,23 @@ export default function HomeScreen() {
           </>
         )}
       </ScrollView>
+
+      <LanguageSetupModal
+        visible={showLanguageModal}
+        title="Your Languages"
+        subtitle="Tell SAVERA what language you speak and what language incoming speech & messages should translate to."
+        initialSpoken={user?.native_language ?? "en"}
+        initialTarget={user?.preferred_translation_language ?? "id"}
+        busy={updateProfile.isPending}
+        onConfirm={async ({ spokenLanguage, targetLanguage }) => {
+          await updateProfile.mutateAsync({
+            native_language: spokenLanguage,
+            preferred_translation_language: targetLanguage,
+          });
+          setShowLanguageModal(false);
+        }}
+        onClose={() => setShowLanguageModal(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -471,6 +533,13 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   bentoRow: { flexDirection: "row", gap: 12 },
+  langSetupCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderWidth: 1,
+  },
   bentoCard: {
     flex: 1,
     padding: 16,

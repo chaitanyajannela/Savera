@@ -1,10 +1,13 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 
 import { IncomingCallOverlay } from "@/components/call/IncomingCallOverlay";
+import { LanguageSetupModal } from "@/components/ui/LanguageSetupModal";
+import { FALLBACK_LANGUAGES } from "@/constants/languages";
 import { syncWsEventToCache } from "@/hooks/useMessagingQueries";
 import { SOCIAL_CALL_KEYS } from "@/hooks/useSocialAndCallQueries";
+import { authApi } from "@/services/authApi";
 import { callingApi } from "@/services/callingApi";
 import { saveraCallController } from "@/services/callController";
 import { rtcAdapter } from "@/services/rtcAdapter";
@@ -417,5 +420,49 @@ describe("SAVERA Phase 3-6 Calling, Translation & Contacts", () => {
     expect(useCallStore.getState().isVideoEnabled).toBe(false);
 
     mediaSpy.mockRestore();
+  });
+
+  it("prompts user to choose spoken and translation target languages interactively", async () => {
+    const langSpy = jest.spyOn(authApi, "getLanguages").mockResolvedValueOnce({
+      languages: FALLBACK_LANGUAGES,
+      google_oauth_enabled: false,
+    });
+    const onConfirm = jest.fn();
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+
+    const { getByText, getByLabelText, unmount } = render(
+      <QueryClientProvider client={qc}>
+        <ThemeProvider>
+          <LanguageSetupModal
+            visible
+            initialSpoken="en"
+            initialTarget="id"
+            confirmLabel="Start Voice Call"
+            onConfirm={onConfirm}
+            onClose={jest.fn()}
+          />
+        </ThemeProvider>
+      </QueryClientProvider>
+    );
+
+    expect(getByText("1. What language do you speak?")).toBeTruthy();
+    expect(getByText("2. Translate incoming messages & speech to:")).toBeTruthy();
+
+    fireEvent.press(getByLabelText("Speak Indonesian"));
+    fireEvent.press(getByLabelText("Translate to English"));
+    fireEvent.press(getByText("Start Voice Call"));
+
+    await waitFor(() => {
+      expect(onConfirm).toHaveBeenCalledWith({
+        spokenLanguage: "id",
+        targetLanguage: "en",
+      });
+    });
+
+    unmount();
+    qc.clear();
+    langSpy.mockRestore();
   });
 });

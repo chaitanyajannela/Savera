@@ -10,6 +10,7 @@ import type {
 export type ConnectionQuality = "excellent" | "good" | "poor" | "reconnecting";
 
 interface CallStoreState {
+  currentUserId: string | null;
   incomingCall: CallDetail | null;
   activeCall: CallDetail | null;
   isMuted: boolean;
@@ -46,6 +47,7 @@ interface CallStoreState {
 }
 
 export const useCallStore = create<CallStoreState>((set) => ({
+  currentUserId: null,
   incomingCall: null,
   activeCall: null,
   isMuted: false,
@@ -67,7 +69,7 @@ export const useCallStore = create<CallStoreState>((set) => ({
   setActiveCall: (call, currentUserId) =>
     set(() => {
       if (!call) {
-        return { activeCall: null };
+        return { activeCall: null, currentUserId: currentUserId ?? null };
       }
       const myPart = currentUserId
         ? call.participants.find((p) => p.user_id === currentUserId)
@@ -75,6 +77,7 @@ export const useCallStore = create<CallStoreState>((set) => ({
       const mode =
         (myPart?.translation_mode as TranslationMode | undefined) ?? "voice_and_subtitles";
       return {
+        currentUserId: currentUserId ?? null,
         incomingCall: null,
         activeCall: call,
         isMuted: false,
@@ -93,8 +96,9 @@ export const useCallStore = create<CallStoreState>((set) => ({
 
   updateCallSnapshot: (call, currentUserId) =>
     set((state) => {
-      const myPart = currentUserId
-        ? call.participants.find((p) => p.user_id === currentUserId)
+      const uid = currentUserId ?? state.currentUserId;
+      const myPart = uid
+        ? call.participants.find((p) => p.user_id === uid)
         : undefined;
       return {
         incomingCall:

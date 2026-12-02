@@ -109,4 +109,20 @@
   - `ruff check app tests`: `All checks passed!`
   - Unfiltered `pytest -v`: **`24 passed in 75.11s`** (`test_encryption_and_security.py` verified unique CSPRNG nonces, GCM tag tamper rejection, raw SQLite ciphertext verification, decrypted in-chat search, raw disk attachment ciphertext check + transparent HTTP decryption, HTTP security headers, path traversal rejection, and WebSocket `1009` oversize cutoff).
 
+---
+
+## Interactive Spoken & Target Translation Language Prompts
+
+- **`LanguageSetupModal` (`mobile/src/components/ui/LanguageSetupModal.tsx`)**:
+  - Added a unified interactive modal asking two explicit questions: **"1. What language do you speak?"** and **"2. Translate incoming messages & speech to:"**, displaying active selectable options (English & Indonesian) plus upcoming locked roadmap languages.
+- **Integrated Across Key Entrypoints**:
+  - **Home (`app/(tabs)/home.tsx`)**: Added tappable `"Your Translation Languages"` bar (`Speak: ... • Translate to: ... • CHANGE`) and header language-pair tap trigger updating user profile (`PATCH /api/v1/users/me`).
+  - **Pre-Call Confirmation (`app/(tabs)/calls.tsx`, `app/(tabs)/contacts.tsx`, `app/chat/[id].tsx`)**: Placing a Voice or Video call opens the pre-call language prompt pre-filled from profile settings and sends explicit `spoken_language` & `target_language` to `POST /api/v1/calls`.
+  - **Live Active Call (`app/call/[id].tsx`, `callStore.ts`, `callController.ts`)**: Made the active call language-pair pill tappable (`CHANGE`) so users can switch their live spoken and incoming target translation languages mid-call (`PATCH /api/v1/calls/{call_id}/my-settings`).
+  - **In-Chat (`app/chat/[id].tsx`)**: Added chat header language button & tappable subtitle to adjust spoken & incoming message translation languages directly inside any conversation.
+- **Verification**:
+  - `npm run typecheck`: Passed with 0 errors.
+  - `npm test -- --watchAll=false`: `3 suites, 16 passed in 26.825s` (including new interactive `LanguageSetupModal` selection test in `calling_and_contacts.test.tsx`).
+  - Unified Web Export (`expo export --platform web` -> `2753 modules`) + Chromium live verification confirmed Home, Pre-Call, Mid-Call, and Chat interactive language prompts and `PATCH /api/v1/users/me` / `PATCH /api/v1/calls/.../my-settings` `200 OK` persistence with zero console errors.
+
 

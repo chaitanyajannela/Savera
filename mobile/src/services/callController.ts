@@ -504,6 +504,8 @@ class SaveraCallController {
   async setTranslationPreferences(opts: {
     aiTranslationEnabled?: boolean;
     translationMode?: TranslationMode;
+    spokenLanguage?: string;
+    targetLanguage?: string;
   }): Promise<void> {
     const st = useCallStore.getState();
     const call = st.activeCall;
@@ -523,10 +525,13 @@ class SaveraCallController {
     }
     this.syncRemoteAudioRouting();
     try {
-      await callingApi.updateMySettings(call.id, {
+      const updated = await callingApi.updateMySettings(call.id, {
         ai_translation_enabled: opts.aiTranslationEnabled,
         translation_mode: opts.translationMode,
+        spoken_language: opts.spokenLanguage,
+        target_language: opts.targetLanguage,
       });
+      useCallStore.getState().updateCallSnapshot(updated);
     } catch {
       // Keep non-blocking local control if temporary network blip occurs
     }

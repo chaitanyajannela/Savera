@@ -138,6 +138,8 @@ export function useInitiateCallMutation() {
       conversation_id?: string | null;
       ai_translation_enabled?: boolean;
       translation_mode?: TranslationMode;
+      spoken_language?: string;
+      target_language?: string;
     }) => callingApi.initiateCall(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: SOCIAL_CALL_KEYS.callsHistory });

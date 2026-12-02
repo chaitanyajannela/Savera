@@ -30,6 +30,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "@/components/ui/Avatar";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { LanguagePairBadge } from "@/components/ui/LanguagePairBadge";
+import { LanguageSetupModal } from "@/components/ui/LanguageSetupModal";
 import { SaveraButton } from "@/components/ui/SaveraButton";
 import { SaveraText } from "@/components/ui/SaveraText";
 import {
@@ -79,6 +80,10 @@ export default function ContactsScreen() {
   const [managingFriend, setManagingFriend] = useState<FriendSummary | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
   const [callBusyUserId, setCallBusyUserId] = useState<string | null>(null);
+  const [pendingCall, setPendingCall] = useState<{
+    peer: FriendSummary | UserLookup;
+    callType: "voice" | "video";
+  } | null>(null);
 
   const {
     data: overview,
@@ -135,18 +140,27 @@ export default function ContactsScreen() {
     }
   };
 
-  const handleStartCall = async (peer: FriendSummary | UserLookup, callType: "voice" | "video") => {
+  const handleStartCall = (peer: FriendSummary | UserLookup, callType: "voice" | "video") => {
     if (!currentUser || !accessToken || callBusyUserId) return;
-    setCallBusyUserId(peer.id);
     triggerLightHaptic();
+    setPendingCall({ peer, callType });
+  };
+
+  const confirmStartCall = async (spokenLanguage: string, targetLanguage: string) => {
+    if (!pendingCall || !currentUser || !accessToken || callBusyUserId) return;
+    const { peer, callType } = pendingCall;
+    setCallBusyUserId(peer.id);
     try {
       const created = await initiateCall.mutateAsync({
         callee_user_id: peer.id,
         call_type: callType,
         ai_translation_enabled: true,
         translation_mode: currentUser.preferences?.default_translation_mode ?? "voice_and_subtitles",
+        spoken_language: spokenLanguage,
+        target_language: targetLanguage,
       });
       await saveraCallController.initializeActiveSession(created, currentUser.id, accessToken);
+      setPendingCall(null);
       router.push(`/call/${created.id}` as Href);
     } catch (err) {
       setFeedbackBanner(err instanceof Error ? err.message : "Could not start call.");
@@ -726,6 +740,22 @@ export default function ContactsScreen() {
           </View>
         </View>
       </Modal>
+
+      <LanguageSetupModal
+        visible={pendingCall !== null}
+        title={pendingCall?.callType === "video" ? "Video Call Languages" : "Voice Call Languages"}
+        subtitle={`Choose the language you speak and the language to translate ${pendingCall?.peer.display_name ?? "your contact"}'s voice into.`}
+        spokenQuestion="1. What language will you speak?"
+        targetQuestion="2. Translate what you hear & read into:"
+        initialSpoken={currentUser?.native_language ?? "en"}
+        initialTarget={currentUser?.native_language ?? "en"}
+        confirmLabel={pendingCall?.callType === "video" ? "Start Video Call" : "Start Voice Call"}
+        busy={Boolean(callBusyUserId)}
+        onConfirm={({ spokenLanguage, targetLanguage }) =>
+          confirmStartCall(spokenLanguage, targetLanguage)
+        }
+        onClose={() => setPendingCall(null)}
+      />
     </SafeAreaView>
   );
 }
