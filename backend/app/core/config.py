@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -71,7 +72,7 @@ class Settings(BaseSettings):
     google_oauth_client_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
     # WebRTC STUN / TURN
-    stun_url: str = "stun:stun.l.google.com:19302"
+    stun_url: str = "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478"
     turn_url: str = ""
     turn_username: str = ""
     turn_password: str = ""
@@ -104,13 +105,52 @@ class Settings(BaseSettings):
         return []
 
     @property
+    def async_database_config(self) -> tuple[str, dict[str, object]]:
+        """Normalize Postgres/Neon/SQLite URLs for SQLAlchemy AsyncEngine and SSL args."""
+        raw = self.database_url.strip()
+        if raw.startswith("sqlite"):
+            return raw, {}
+        if raw.startswith("postgres://"):
+            raw = "postgresql+asyncpg://" + raw[len("postgres://") :]
+        elif raw.startswith("postgresql://"):
+            raw = "postgresql+asyncpg://" + raw[len("postgresql://") :]
+        elif raw.startswith("postgresql+psycopg://"):
+            raw = "postgresql+asyncpg://" + raw[len("postgresql+psycopg://") :]
+
+        parts = urlsplit(raw)
+        connect_args: dict[str, object] = {}
+        filtered_params: list[tuple[str, str]] = []
+        for k, v in parse_qsl(parts.query, keep_blank_values=True):
+            lower_k = k.lower()
+            if lower_k == "sslmode":
+                if v.lower() in {"require", "verify-ca", "verify-full"}:
+                    connect_args["ssl"] = "require"
+            elif lower_k == "channel_binding":
+                continue
+            else:
+                filtered_params.append((k, v))
+
+        if "neon.tech" in parts.netloc.lower() and "ssl" not in connect_args:
+            connect_args["ssl"] = "require"
+
+        clean_url = urlunsplit(
+            (parts.scheme, parts.netloc, parts.path, urlencode(filtered_params), parts.fragment)
+        )
+        return clean_url, connect_args
+
+    @property
     def sync_database_url(self) -> str:
         """Convert async DB URL to a synchronous driver URL for Alembic migrations."""
-        if self.database_url.startswith("postgresql+asyncpg://"):
-            return self.database_url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
-        if self.database_url.startswith("sqlite+aiosqlite://"):
-            return self.database_url.replace("sqlite+aiosqlite://", "sqlite://", 1)
-        return self.database_url
+        raw = self.database_url.strip()
+        if raw.startswith("postgres://"):
+            return "postgresql+psycopg://" + raw[len("postgres://") :]
+        if raw.startswith("postgresql://"):
+            return "postgresql+psycopg://" + raw[len("postgresql://") :]
+        if raw.startswith("postgresql+asyncpg://"):
+            return raw.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
+        if raw.startswith("sqlite+aiosqlite://"):
+            return raw.replace("sqlite+aiosqlite://", "sqlite://", 1)
+        return raw
 
     def validate_production_secrets(self) -> None:
         """Fail fast in production if insecure default JWT or encryption keys are configured."""

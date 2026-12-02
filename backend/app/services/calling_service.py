@@ -34,12 +34,15 @@ from app.services.voice_pipeline import call_translation_coordinator
 
 
 def build_ice_servers() -> list[IceServerOut]:
-    """Build WebRTC STUN / ephemeral coturn TURN ICE configuration."""
+    """Build WebRTC STUN / ephemeral coturn or free TURN ICE configuration."""
     settings = get_settings()
     servers: list[IceServerOut] = []
     if settings.stun_url:
-        servers.append(IceServerOut(urls=[settings.stun_url]))
+        stun_urls = [u.strip() for u in settings.stun_url.split(",") if u.strip()]
+        if stun_urls:
+            servers.append(IceServerOut(urls=stun_urls))
     if settings.turn_url:
+        turn_urls = [u.strip() for u in settings.turn_url.split(",") if u.strip()]
         username = settings.turn_username
         credential = settings.turn_password
         if settings.turn_password and not settings.turn_username:
@@ -52,13 +55,14 @@ def build_ice_servers() -> list[IceServerOut]:
                 hashlib.sha1,
             ).digest()
             credential = base64.b64encode(digest).decode("ascii")
-        servers.append(
-            IceServerOut(
-                urls=[settings.turn_url],
-                username=username or None,
-                credential=credential or None,
+        if turn_urls:
+            servers.append(
+                IceServerOut(
+                    urls=turn_urls,
+                    username=username or None,
+                    credential=credential or None,
+                )
             )
-        )
     return servers
 
 

@@ -54,3 +54,34 @@ def test_alembic_upgrade_and_downgrade(tmp_path: Path, monkeypatch) -> None:
     assert REQUIRED_CORE_TABLES.isdisjoint(tables_after)
     sync_engine.dispose()
     get_settings.cache_clear()
+
+
+def test_neon_and_postgres_url_normalization_and_ice_servers(monkeypatch) -> None:
+    from app.core.config import Settings
+    from app.services.calling_service import build_ice_servers
+
+    neon_url = (
+        "postgresql://savera_user:secret@ep-cool-cloud-123.us-east-2.aws.neon.tech/"
+        "savera?sslmode=require&channel_binding=require"
+    )
+    settings = Settings(database_url=neon_url)
+    async_url, connect_args = settings.async_database_config
+    assert async_url.startswith("postgresql+asyncpg://")
+    assert "sslmode=" not in async_url
+    assert "channel_binding=" not in async_url
+    assert connect_args == {"ssl": "require"}
+    assert settings.sync_database_url.startswith("postgresql+psycopg://")
+
+    monkeypatch.setenv(
+        "STUN_URL", "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478"
+    )
+    monkeypatch.setenv("TURN_URL", "turn:openrelay.metered.ca:80,turn:openrelay.metered.ca:443")
+    monkeypatch.setenv("TURN_USERNAME", "openrelayproject")
+    monkeypatch.setenv("TURN_PASSWORD", "openrelayproject")
+    get_settings.cache_clear()
+
+    ice = build_ice_servers()
+    assert ice[0].urls == ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"]
+    assert ice[1].urls == ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443"]
+    assert ice[1].username == "openrelayproject"
+    get_settings.cache_clear()

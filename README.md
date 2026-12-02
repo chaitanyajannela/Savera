@@ -23,7 +23,9 @@ savera/
 ├── DATABASE_SCHEMA.md       # Normalized PostgreSQL schema (16 core + auth tables)
 ├── API_DOCUMENTATION.md     # Versioned REST v1 API reference
 ├── DEVELOPMENT_LOG.md       # Chronological module-by-module engineering log
+├── Dockerfile               # Production multi-stage image (Expo Web + FastAPI + AI Pipeline)
 ├── docker-compose.yml       # PostgreSQL 16, Redis 7, and coturn STUN/TURN
+├── deploy/huggingface/      # 24/7 Free Hugging Face Space + Neon PostgreSQL deployment kit
 ├── .env.example             # Environment variable template (never commit .env)
 ├── infra/
 │   ├── postgres/init.sql
@@ -61,12 +63,22 @@ savera/
 cp .env.example .env
 ```
 
-### 2. Infrastructure (PostgreSQL, Redis & coturn)
-```bash
-docker compose up -d postgres redis coturn
+### 2. Free Local Live Stack (No Admin / No Paid Services Required)
+You can run SAVERA locally with full PostgreSQL 16 + Redis 8 + public HTTPS live access (`trycloudflare.com`) or via Docker Compose (`docker compose up -d postgres redis coturn`):
+- **PostgreSQL 16** (local portable binaries under `.local_runtime/pgsql` on `127.0.0.1:5432` or [Neon Free Serverless PostgreSQL](https://neon.tech))
+- **Redis 8** (`redis-server` on `127.0.0.1:6379` for live rate limiting & session/coordination readiness)
+- **Public HTTPS Tunnel**: `.local_runtime/cloudflared.exe tunnel --no-autoupdate --url http://127.0.0.1:8000`
+- **Free STUN/TURN**: `STUN_URL=stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478` (plus optional free Metered OpenRelay `TURN_URL`)
+
+### 3. Free 24/7 Cloud Hosting (Hugging Face Docker Space + Neon PostgreSQL)
+Because SAVERA's offline neural speech stack (`NLLB-200`, `faster-whisper`, `Silero VAD`, `Piper TTS`) requires ~3–4 GB RAM, **Hugging Face Spaces (CPU Basic, 16 GB RAM Free Tier)** paired with **Neon Serverless PostgreSQL (Free Tier)** runs the entire stack cleanly at \$0/month:
+1. Create a free PostgreSQL database on Neon and copy its `?sslmode=require` connection string (automatically adapted for `asyncpg` + `psycopg`).
+2. Follow [deploy/huggingface/README_SPACE.md](file:///d:/translator/deploy/huggingface/README_SPACE.md) to set Space Secrets (`DATABASE_URL`, `JWT_SECRET_KEY`, `DATA_ENCRYPTION_KEY`) and push with:
+```powershell
+.\deploy\huggingface\deploy_hf_space.ps1 -SpaceRepoId "<your-hf-username>/savera" -HfToken "<hf_write_token>"
 ```
 
-### 3. Backend Setup & Tests
+### 4. Backend Setup & Tests
 ```bash
 cd backend
 python -m venv .venv
@@ -77,7 +89,7 @@ pytest -v
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 4. Mobile / Unified Web App Setup & Tests
+### 5. Mobile / Unified Web App Setup & Tests
 > Note: Native Android builds use `expo-dev-client` + `react-native-webrtc` (`npx expo run:android`, requiring Android SDK, JDK, and emulator/device on the host). For local interactive preview in Chromium/Web, export the web bundle into `backend/web_dist` and serve it unified with FastAPI at `http://127.0.0.1:8000`.
 
 ```bash

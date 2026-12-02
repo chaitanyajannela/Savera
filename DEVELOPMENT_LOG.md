@@ -125,4 +125,27 @@
   - `npm test -- --watchAll=false`: `3 suites, 16 passed in 26.825s` (including new interactive `LanguageSetupModal` selection test in `calling_and_contacts.test.tsx`).
   - Unified Web Export (`expo export --platform web` -> `2753 modules`) + Chromium live verification confirmed Home, Pre-Call, Mid-Call, and Chat interactive language prompts and `PATCH /api/v1/users/me` / `PATCH /api/v1/calls/.../my-settings` `200 OK` persistence with zero console errors.
 
+---
+
+## Free Live Stack (PostgreSQL 16 + Redis 8 + Cloudflare Tunnel) & Free 24/7 Cloud Kit (Hugging Face Spaces + Neon)
+
+### Local Free Stack Installed & Running
+- **PostgreSQL 16.16 (Portable User-Space Install)**: Installed official EDB x64 PostgreSQL 16.16 binaries under `.local_runtime/pgsql/`, initialized UTF-8 cluster `.local_runtime/pgdata/`, created role `savera` and database `savera` on `127.0.0.1:5432`, and executed `alembic upgrade head` (`0001_initial_schema` -> `0002_messaging_delivery`).
+- **Redis 8.10.3**: Installed via WinGet (`taizod1024.redis-windows-fork`) and running on `127.0.0.1:6379` for rate limiting and coordination readiness.
+- **Public HTTPS Exposure (`cloudflared` 2026.11.2)**: Exposed the unified FastAPI + Expo Web application (`127.0.0.1:8000`) publicly over HTTPS/WSS via `trycloudflare.com` quick tunnel.
+- **Free STUN / TURN NAT Traversal**: Configured `STUN_URL=stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478` with comma-separated multi-URL STUN/TURN parsing in `backend/app/services/calling_service.py` (`build_ice_servers`).
+
+### Free 24/7 Cloud Deployment Kit (Hugging Face Spaces + Neon PostgreSQL)
+- **Database & Origin Compatibility**:
+  - Updated `backend/app/core/config.py` and `backend/app/core/database.py` (`async_database_config`, `sync_database_url`) to normalize standard Neon/PostgreSQL URLs (`postgres://`, `postgresql://`, `?sslmode=require`, `channel_binding`) into `postgresql+asyncpg://` + SSL `connect_args={"ssl": "require"}` and `postgresql+psycopg://` for Alembic migrations.
+  - Updated `mobile/src/constants/config.ts` (`isUnifiedWebOrigin()`) so HTTPS origins without explicit ports (`*.trycloudflare.com`, `*.hf.space`) route REST (`https://.../api/v1`) and WebSockets (`wss://.../ws/...`) cleanly to the serving host.
+- **Deployment Package**: Added multi-stage `Dockerfile` (Expo Web build + CPU PyTorch FastAPI image on port `7860` under UID `1000`), `.dockerignore`, `backend/start.sh` (`alembic upgrade head && uvicorn`), `deploy/huggingface/README_SPACE.md`, and `deploy/huggingface/deploy_hf_space.ps1`.
+
+### Verification Results
+- **Backend Lint (`ruff check app tests`)**: `All checks passed!`
+- **Backend Automated Tests (`pytest -v`, unfiltered)**: `25 passed in 81.87s` (including `test_neon_and_postgres_url_normalization_and_ice_servers`).
+- **Mobile TypeScript (`npm run typecheck`)**: Passed with `0` errors; **Mobile Jest (`npm test -- --watchAll=false`)**: `3 suites, 16 passed in 32.77s`; **Expo Web Export**: `2753 modules` into `backend/web_dist`.
+- **Live Public Tunnel + Browser E2E Verification**: Verified `GET 200 /api/v1/health` returning `{"status":"ok","service":"SAVERA","environment":"development","database":"connected","redis":"connected","phase":"phase_7_complete"}`, 1-tap `alice_demo` sign-in, interactive `"Your Languages"` save (`PATCH 200 /api/v1/users/me`), and real-time PostgreSQL-backed EN↔ID NLLB translation in Chromium with zero uncaught console errors or API `>= 400` failures.
+
+
 

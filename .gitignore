@@ -25,6 +25,7 @@ htmlcov/
 backend/uploads/
 backend/web_dist/
 backend/.model_cache/
+.local_runtime/
 
 # Node / React Native / Expo
 node_modules/

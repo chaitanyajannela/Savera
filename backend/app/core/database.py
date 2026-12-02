@@ -15,13 +15,26 @@ from app.core.config import get_settings
 def build_engine(database_url: str | None = None) -> AsyncEngine:
     """Create a configured async SQLAlchemy engine."""
     settings = get_settings()
-    url = database_url or settings.database_url
+    if database_url is not None:
+        raw_url = database_url
+        connect_args: dict[str, object] = {}
+        if not raw_url.startswith("sqlite") and (
+            "sslmode=require" in raw_url or "neon.tech" in raw_url
+        ):
+            from app.core.config import Settings
+
+            raw_url, connect_args = Settings(database_url=raw_url).async_database_config
+    else:
+        raw_url, connect_args = settings.async_database_config
+
     kwargs: dict = {"echo": False, "future": True}
-    if not url.startswith("sqlite"):
+    if not raw_url.startswith("sqlite"):
         kwargs["pool_pre_ping"] = True
         kwargs["pool_size"] = 10
         kwargs["max_overflow"] = 20
-    return create_async_engine(url, **kwargs)
+        if connect_args:
+            kwargs["connect_args"] = connect_args
+    return create_async_engine(raw_url, **kwargs)
 
 
 engine = build_engine()

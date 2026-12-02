@@ -1,9 +1,17 @@
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
+function isUnifiedWebOrigin(): boolean {
+  if (Platform.OS !== "web" || typeof window === "undefined") {
+    return false;
+  }
+  const devMetroPorts = new Set(["8081", "19006", "19000", "3000"]);
+  return !devMetroPorts.has(window.location.port);
+}
+
 function resolveDefaultApiUrl(): string {
   if (Platform.OS === "web" && typeof window !== "undefined") {
-    if (window.location.port === "8000") {
+    if (isUnifiedWebOrigin()) {
       return `${window.location.origin}/api/v1`;
     }
     const host = window.location.hostname || "127.0.0.1";
@@ -20,10 +28,9 @@ function resolveDefaultApiUrl(): string {
   return "http://127.0.0.1:8000/api/v1";
 }
 
-const resolvedApiBaseUrl =
-  Platform.OS === "web" && typeof window !== "undefined" && window.location.port === "8000"
-    ? `${window.location.origin}/api/v1`
-    : process.env.EXPO_PUBLIC_API_BASE_URL || resolveDefaultApiUrl();
+const resolvedApiBaseUrl = isUnifiedWebOrigin()
+  ? `${window.location.origin}/api/v1`
+  : process.env.EXPO_PUBLIC_API_BASE_URL || resolveDefaultApiUrl();
 
 export const APP_CONFIG = {
   appName: "SAVERA",
