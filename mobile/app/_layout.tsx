@@ -25,8 +25,10 @@ import { Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { IncomingCallOverlay } from "@/components/call/IncomingCallOverlay";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { syncWsEventToCache } from "@/hooks/useMessagingQueries";
+import { saveraCallController } from "@/services/callController";
 import { chatWsClient } from "@/services/wsClient";
 import { useAuthStore } from "@/store/authStore";
 import { useChatRealtimeStore } from "@/store/chatRealtimeStore";
@@ -60,6 +62,7 @@ function RootNavigator() {
     if (!isHydrated || !isAuthenticated || !accessToken) {
       chatWsClient.disconnect();
       useChatRealtimeStore.getState().reset();
+      saveraCallController.cleanup();
       return;
     }
     chatWsClient.connect(accessToken);
@@ -93,6 +96,7 @@ function RootNavigator() {
         <StatusBar style={theme.isDark ? "light" : "dark"} />
         <OfflineBanner />
         <Slot />
+        <IncomingCallOverlay />
       </View>
     </View>
   );

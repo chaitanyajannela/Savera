@@ -1,7 +1,7 @@
 import { Audio } from "expo-av";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import {
   ArrowLeft,
   BellOff,
@@ -9,12 +9,14 @@ import {
   Image as ImageIcon,
   Mic,
   Paperclip,
+  Phone,
   Pin,
   Search,
   Send,
   Smile,
   Sparkles,
   Trash2,
+  Video,
   X,
 } from "lucide-react-native";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -56,7 +58,9 @@ import {
   useTranslateMessageMutation,
   useUploadAttachmentMutation,
 } from "@/hooks/useMessagingQueries";
+import { useInitiateCallMutation } from "@/hooks/useSocialAndCallQueries";
 import { ApiError } from "@/services/apiClient";
+import { saveraCallController } from "@/services/callController";
 import { messagingApi, resolveMediaUrl } from "@/services/messagingApi";
 import { chatWsClient } from "@/services/wsClient";
 import { useAuthStore } from "@/store/authStore";
@@ -84,6 +88,7 @@ export default function ChatThreadScreen() {
   const conversationId = Array.isArray(params.id) ? params.id[0] ?? "" : params.id ?? "";
 
   const currentUser = useAuthStore((s) => s.user);
+  const accessToken = useAuthStore((s) => s.accessToken);
   const typingMap = useChatRealtimeStore((s) => s.typingByConversation);
   const presenceMap = useChatRealtimeStore((s) => s.presenceByUser);
 
@@ -106,9 +111,11 @@ export default function ChatThreadScreen() {
   const markRead = useMarkConversationReadMutation(conversationId);
   const pinConvo = usePinConversationMutation();
   const muteConvo = useMuteConversationMutation();
+  const initiateCall = useInitiateCallMutation();
 
   const [olderMessages, setOlderMessages] = useState<MessageItem[]>([]);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [startingCall, setStartingCall] = useState(false);
 
   const [draftText, setDraftText] = useState("");
   const [showAutoTranslations, setShowAutoTranslations] = useState(true);
@@ -203,6 +210,27 @@ export default function ChatThreadScreen() {
       notifyMessage("Error", err instanceof ApiError ? err.message : "Could not load older messages.");
     } finally {
       setLoadingOlder(false);
+    }
+  };
+
+  const handleStartCall = async (callType: "voice" | "video") => {
+    if (!convo?.peer || !currentUser || !accessToken || startingCall) return;
+    setStartingCall(true);
+    triggerLightHaptic();
+    try {
+      const created = await initiateCall.mutateAsync({
+        callee_user_id: convo.peer.id,
+        call_type: callType,
+        conversation_id: convo.id,
+        ai_translation_enabled: true,
+        translation_mode: currentUser.preferences?.default_translation_mode ?? "voice_and_subtitles",
+      });
+      await saveraCallController.initializeActiveSession(created, currentUser.id, accessToken);
+      router.push(`/call/${created.id}` as Href);
+    } catch (err) {
+      notifyMessage("Call unavailable", err instanceof Error ? err.message : "Could not start call.");
+    } finally {
+      setStartingCall(false);
     }
   };
 
@@ -506,6 +534,27 @@ export default function ChatThreadScreen() {
         </View>
 
         <View style={styles.headerActions}>
+          {convo?.conversation_type === "direct" && convo.peer ? (
+            <>
+              <Pressable
+                onPress={() => void handleStartCall("voice")}
+                disabled={startingCall}
+                hitSlop={6}
+                accessibilityLabel="Voice call"
+              >
+                <Phone size={18} color={theme.colors.mint} />
+              </Pressable>
+              <Pressable
+                onPress={() => void handleStartCall("video")}
+                disabled={startingCall}
+                hitSlop={6}
+                accessibilityLabel="Video call"
+              >
+                <Video size={19} color={theme.colors.primary} />
+              </Pressable>
+            </>
+          ) : null}
+
           <Pressable
             onPress={() => {
               triggerSelectionHaptic();

@@ -34,10 +34,10 @@ class LanguageSpec:
         )
 
 
-# Verification flags: MT verified on real NLLB-200 for EN/ID; STT & TTS remain False until Phase 5.
+# Verification flags: EN & ID passed Silero VAD + faster-whisper + Lingua + NLLB-200 + Piper TTS tests.
 _LANGUAGE_SPECS: list[LanguageSpec] = [
-    LanguageSpec("en", "English", "English", "🇺🇸", "initial", True, False, True, False),
-    LanguageSpec("id", "Indonesian", "Bahasa Indonesia", "🇮🇩", "initial", True, False, True, False),
+    LanguageSpec("en", "English", "English", "🇺🇸", "initial", True, True, True, True),
+    LanguageSpec("id", "Indonesian", "Bahasa Indonesia", "🇮🇩", "initial", True, True, True, True),
     LanguageSpec("hi", "Hindi", "हिन्दी", "🇮🇳", "planned", False, False, False, False),
     LanguageSpec("te", "Telugu", "తెలుగు", "🇮🇳", "planned", False, False, False, False),
     LanguageSpec("es", "Spanish", "Español", "🇪🇸", "planned", False, False, False, False),

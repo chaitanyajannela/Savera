@@ -56,3 +56,18 @@ def register_phase2_ai_providers() -> None:
         ai_registry.lang_id_providers["lingua"] = LinguaLanguageIDProvider()
     if "nllb" not in ai_registry.mt_providers:
         ai_registry.mt_providers["nllb"] = NLLBTranslationProvider()
+
+
+def register_all_ai_providers() -> None:
+    """Register complete interchangeable VAD, STT, LangID, MT, and TTS AI pipeline."""
+    register_phase2_ai_providers()
+    from app.ai.stt_whisper import FasterWhisperSTTProvider
+    from app.ai.tts_piper import PiperTTSProvider
+    from app.ai.vad_silero import SileroVADProvider
+
+    if "silero" not in ai_registry.vad_providers:
+        ai_registry.vad_providers["silero"] = SileroVADProvider()
+    if "faster_whisper" not in ai_registry.stt_providers:
+        ai_registry.stt_providers["faster_whisper"] = FasterWhisperSTTProvider()
+    if "piper" not in ai_registry.tts_providers:
+        ai_registry.tts_providers["piper"] = PiperTTSProvider()

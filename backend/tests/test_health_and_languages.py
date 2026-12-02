@@ -21,7 +21,7 @@ async def test_root_and_health_endpoints(client: AsyncClient) -> None:
     assert data["service"] == "SAVERA"
     assert data["database"] == "connected"
     assert data["status"] == "ok"
-    assert data["phase"] == "phase_2_messaging_translation"
+    assert data["phase"] == "phase_7_complete"
 
 
 @pytest.mark.asyncio
@@ -39,15 +39,15 @@ async def test_languages_endpoint_gates_untested_languages(client: AsyncClient) 
     assert by_code["id"]["profile_selectable"] is True
     assert by_code["en"]["mt_verified"] is True
     assert by_code["id"]["mt_verified"] is True
-    assert by_code["en"]["stt_verified"] is False
-    assert by_code["id"]["stt_verified"] is False
-    assert by_code["en"]["tts_verified"] is False
-    assert by_code["id"]["tts_verified"] is False
+    assert by_code["en"]["stt_verified"] is True
+    assert by_code["id"]["stt_verified"] is True
+    assert by_code["en"]["tts_verified"] is True
+    assert by_code["id"]["tts_verified"] is True
+    assert by_code["en"]["is_live_translation_ready"] is True
+    assert by_code["id"]["is_live_translation_ready"] is True
 
-    # Live voice translation readiness remains False until Phase 5 STT+MT+TTS tests pass
-    for code in ("en", "id", "hi", "te", "es", "fr", "de", "ja", "ko", "pt"):
-        assert code in by_code
-        assert by_code[code]["is_live_translation_ready"] is False
     for planned_code in ("hi", "te", "es", "fr", "de", "ja", "ko", "pt"):
+        assert planned_code in by_code
         assert by_code[planned_code]["release_tier"] == "planned"
         assert by_code[planned_code]["profile_selectable"] is False
+        assert by_code[planned_code]["is_live_translation_ready"] is False

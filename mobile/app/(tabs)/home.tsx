@@ -285,21 +285,23 @@ export default function HomeScreen() {
                   keyExtractor={(item) => item.id}
                   contentContainerStyle={{ gap: 12 }}
                   renderItem={({ item }) => (
-                    <GlassCard style={styles.friendTile}>
-                      <Avatar
-                        name={item.display_name}
-                        uri={item.avatar_url}
-                        size={48}
-                        status={item.online_status}
-                        showStatusDot
-                      />
-                      <SaveraText variant="bodySemi" numberOfLines={1} style={styles.friendName}>
-                        {item.display_name}
-                      </SaveraText>
-                      <SaveraText variant="meta" tone="accent">
-                        {item.native_language.toUpperCase()}
-                      </SaveraText>
-                    </GlassCard>
+                    <Pressable onPress={() => router.push("/(tabs)/contacts")}>
+                      <GlassCard style={styles.friendTile}>
+                        <Avatar
+                          name={item.display_name}
+                          uri={item.avatar_url}
+                          size={48}
+                          status={item.online_status}
+                          showStatusDot
+                        />
+                        <SaveraText variant="bodySemi" numberOfLines={1} style={styles.friendName}>
+                          {item.display_name}
+                        </SaveraText>
+                        <SaveraText variant="meta" tone="accent">
+                          {item.native_language.toUpperCase()}
+                        </SaveraText>
+                      </GlassCard>
+                    </Pressable>
                   )}
                 />
               ) : (
@@ -368,15 +370,20 @@ export default function HomeScreen() {
               {summary && summary.recent_calls.length > 0 ? (
                 <View style={styles.listGap}>
                   {summary.recent_calls.map((call) => (
-                    <GlassCard key={call.id} style={styles.listRow}>
-                      <Avatar name={call.peer_name} uri={call.peer_avatar_url} size={42} />
-                      <View style={{ flex: 1 }}>
-                        <SaveraText variant="bodySemi">{call.peer_name}</SaveraText>
-                        <SaveraText variant="caption" tone="secondary">
-                          {call.call_type.toUpperCase()} • {call.status}
-                        </SaveraText>
-                      </View>
-                    </GlassCard>
+                    <Pressable
+                      key={call.id}
+                      onPress={() => router.push("/(tabs)/calls")}
+                    >
+                      <GlassCard style={styles.listRow}>
+                        <Avatar name={call.peer_name} uri={call.peer_avatar_url} size={42} />
+                        <View style={{ flex: 1 }}>
+                          <SaveraText variant="bodySemi">{call.peer_name}</SaveraText>
+                          <SaveraText variant="caption" tone="secondary">
+                            {call.call_type.toUpperCase()} • {call.status}
+                          </SaveraText>
+                        </View>
+                      </GlassCard>
+                    </Pressable>
                   ))}
                 </View>
               ) : (

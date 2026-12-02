@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import json
 import uuid
 from contextlib import asynccontextmanager
 
@@ -10,9 +12,12 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import AsyncSessionLocal, get_db
 from app.core.security import InvalidTokenError, decode_access_token, utc_now
+from app.models.calling import CallParticipant
 from app.models.messaging import ConversationMember
 from app.models.user import User
 from app.realtime.ws_manager import ws_manager
+from app.services import calling_service
+from app.services.voice_pipeline import call_translation_coordinator
 
 router = APIRouter(tags=["WebSocket Real-Time"])
 
@@ -153,9 +158,117 @@ async def chat_websocket(
                     },
                     exclude_user_id=user_id,
                 )
+            elif event_type in {
+                "call.sdp",
+                "call.ice",
+                "call.media_state",
+                "call.quality",
+                "call.ringing",
+            }:
+                raw_call_id = event.get("call_id")
+                try:
+                    call_id = uuid.UUID(str(raw_call_id))
+                except ValueError:
+                    continue
+                async with _ws_db_session(websocket) as db:
+                    await calling_service.relay_webrtc_signal(
+                        db, user_id, call_id, event_type, event
+                    )
     except WebSocketDisconnect:
         pass
     finally:
         remaining = ws_manager.disconnect(user_id, websocket)
         if remaining == 0:
             await _set_user_presence(websocket, user_id, "offline")
+
+
+@router.websocket("/ws/call-audio/{call_id}")
+async def call_audio_websocket(
+    websocket: WebSocket,
+    call_id: uuid.UUID,
+    token: str = Query(...),
+) -> None:
+    """Ephemeral real-time PCM audio stream for directional AI call translation."""
+    try:
+        payload = decode_access_token(token)
+        user_id = uuid.UUID(str(payload["sub"]))
+    except (InvalidTokenError, ValueError):
+        await websocket.close(code=4001)
+        return
+
+    async with _ws_db_session(websocket) as db:
+        parts = (
+            await db.execute(select(CallParticipant).where(CallParticipant.call_id == call_id))
+        ).scalars().all()
+        if not any(p.user_id == user_id for p in parts):
+            await websocket.close(code=4003)
+            return
+        if len(parts) == 2 and call_translation_coordinator.get_session(call_id) is None:
+            pa, pb = parts[0], parts[1]
+            call_translation_coordinator.start_session(
+                call_id,
+                participant_a_id=pa.user_id,
+                participant_a_spoken=pa.spoken_language,
+                participant_a_target=pa.target_language,
+                participant_a_mode=pa.translation_mode,
+                participant_a_enabled=True,
+                participant_b_id=pb.user_id,
+                participant_b_spoken=pb.spoken_language,
+                participant_b_target=pb.target_language,
+                participant_b_mode=pb.translation_mode,
+                participant_b_enabled=True,
+            )
+
+    await websocket.accept()
+    try:
+        while True:
+            message = await websocket.receive()
+            if message.get("type") == "websocket.disconnect":
+                break
+            raw_bytes = message.get("bytes")
+            if raw_bytes:
+                await call_translation_coordinator.ingest_pcm_frame(
+                    call_id, user_id, raw_bytes, sample_rate_hz=16000
+                )
+                continue
+
+            raw_text = message.get("text")
+            if not raw_text:
+                continue
+            try:
+                evt = json.loads(raw_text)
+            except json.JSONDecodeError:
+                continue
+
+            evt_type = str(evt.get("type", ""))
+            sample_rate = int(evt.get("sample_rate_hz", 16000))
+            if evt_type == "ping":
+                await websocket.send_json({"type": "pong"})
+            elif evt_type == "audio.interrupt":
+                call_translation_coordinator.interrupt_speaker(call_id, user_id)
+            elif evt_type == "audio.commit":
+                await call_translation_coordinator.flush_speaker_utterance(
+                    call_id, user_id, sample_rate_hz=sample_rate
+                )
+            elif evt_type == "audio.pcm_frame" and evt.get("pcm_base64"):
+                pcm = base64.b64decode(str(evt["pcm_base64"]))
+                res = await call_translation_coordinator.ingest_pcm_frame(
+                    call_id, user_id, pcm, sample_rate_hz=sample_rate
+                )
+                if res is not None:
+                    await websocket.send_json({"type": "audio.processed", "utterance_id": res["utterance_id"]})
+            elif evt_type == "audio.pcm_utterance" and evt.get("pcm_base64"):
+                pcm = base64.b64decode(str(evt["pcm_base64"]))
+                res = await call_translation_coordinator.process_utterance_pcm(
+                    call_id, user_id, pcm, sample_rate_hz=sample_rate
+                )
+                await websocket.send_json(
+                    {
+                        "type": "audio.processed",
+                        "utterance_id": res["utterance_id"] if res else None,
+                    }
+                )
+    except WebSocketDisconnect:
+        pass
+    finally:
+        call_translation_coordinator.interrupt_speaker(call_id, user_id)

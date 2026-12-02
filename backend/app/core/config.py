@@ -68,13 +68,21 @@ class Settings(BaseSettings):
     # Google OAuth
     google_oauth_client_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
+    # WebRTC STUN / TURN
+    stun_url: str = "stun:stun.l.google.com:19302"
+    turn_url: str = ""
+    turn_username: str = ""
+    turn_password: str = ""
+
     # AI Pipeline provider selection (Phase 2 MT + Phase 5 Voice)
     model_cache_dir: Path = BACKEND_DIR / ".model_cache"
     vad_provider: str = "silero"
     stt_provider: str = "faster_whisper"
+    stt_model_size: str = "base"
     mt_provider: str = "nllb"
     mt_model_name: str = "facebook/nllb-200-distilled-600M"
     tts_provider: str = "piper"
+    ai_device: str = "cpu"
 
     @field_validator("cors_origins", "google_oauth_client_ids", mode="before")
     @classmethod

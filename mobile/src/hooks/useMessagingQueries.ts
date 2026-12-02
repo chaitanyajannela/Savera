@@ -5,6 +5,8 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
+import { SOCIAL_CALL_KEYS } from "@/hooks/useSocialAndCallQueries";
+import { saveraCallController } from "@/services/callController";
 import { messagingApi, type UploadAttachmentInput } from "@/services/messagingApi";
 import { useAuthStore } from "@/store/authStore";
 import { useChatRealtimeStore } from "@/store/chatRealtimeStore";
@@ -273,6 +275,43 @@ export function syncWsEventToCache(
           };
         }
       );
+      return;
+
+    case "friend_request.received":
+    case "friend_request.responded":
+      void queryClient.invalidateQueries({ queryKey: SOCIAL_CALL_KEYS.contactsOverview });
+      void queryClient.invalidateQueries({ queryKey: SOCIAL_CALL_KEYS.notifications });
+      void queryClient.invalidateQueries({ queryKey: ["home-summary"] });
+      return;
+
+    case "call.invite":
+    case "call.accepted":
+    case "call.ended":
+      void saveraCallController.handleWsEvent(event, currentUserId ?? undefined);
+      void queryClient.invalidateQueries({ queryKey: SOCIAL_CALL_KEYS.callsHistory });
+      void queryClient.invalidateQueries({
+        queryKey: SOCIAL_CALL_KEYS.callDetail(event.call.id),
+      });
+      void queryClient.invalidateQueries({ queryKey: ["home-summary"] });
+      return;
+
+    case "call.settings_updated":
+      void saveraCallController.handleWsEvent(event, currentUserId ?? undefined);
+      void queryClient.invalidateQueries({
+        queryKey: SOCIAL_CALL_KEYS.callDetail(event.call.id),
+      });
+      return;
+
+    case "call.sdp":
+    case "call.ice":
+    case "call.media_state":
+    case "call.quality":
+    case "call.ringing":
+    case "call.subtitle":
+    case "call.subtitle_echo":
+    case "call.translated_audio":
+    case "call.translation_fallback":
+      void saveraCallController.handleWsEvent(event, currentUserId ?? undefined);
       return;
   }
 }

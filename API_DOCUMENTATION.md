@@ -19,7 +19,7 @@ Verifies service, database, and Redis connectivity.
   "environment": "development",
   "database": "connected",
   "redis": "connected",
-  "phase": "phase_2_messaging_translation"
+  "phase": "phase_7_complete"
 }
 ```
 
@@ -154,9 +154,70 @@ Forward messages into another private conversation where the user is a member, o
 
 ---
 
-## Real-Time WebSocket Channel
+## Real-Time WebSocket Channels
 
 ### `WS /ws/chat?token=<access_token>`
 - Unauthenticated or invalid JWT closes with code `4001`.
-- **Client → Server**: `{ "type": "ping" }`, `{ "type": "typing.start" | "typing.stop", "conversation_id": "<uuid>" }`.
-- **Server → Client**: `pong`, `message.created`, `message.updated`, `message.deleted`, `message.reaction`, `message.delivered`, `message.read`, `message.translated`, `typing.start`, `typing.stop`, `presence.updated`.
+- **Client → Server**: `{ "type": "ping" }`, `{ "type": "typing.start" | "typing.stop", "conversation_id": "<uuid>" }`, `{ "type": "call.sdp" | "call.ice" | "call.media_state" | "call.quality" | "call.ringing", "call_id": "<uuid>", ... }`.
+- **Server → Client**: `pong`, `message.created`, `message.updated`, `message.deleted`, `message.reaction`, `message.delivered`, `message.read`, `message.translated`, `typing.start`, `typing.stop`, `presence.updated`, `friend_request.received`, `friend_request.responded`, `call.invite`, `call.accepted`, `call.ended`, `call.settings_updated`, `call.sdp`, `call.ice`, `call.media_state`, `call.quality`, `call.ringing`, `call.subtitle`, `call.subtitle_echo`, `call.translated_audio`, `call.translation_fallback`.
+
+### `WS /ws/call-audio/{call_id}?token=<access_token>`
+- Requires participant membership in `call_id` (closes `4001` on invalid token, `4003` if non-participant).
+- Accepts binary 16kHz PCM audio frames or JSON messages `{ "type": "ping" | "audio.interrupt" | "audio.commit" | "audio.pcm_frame" | "audio.pcm_utterance", "pcm_base64"?: "...", "sample_rate_hz"?: 16000 }`.
+- Ephemeral audio is processed directionally (`speaker -> listener`) in RAM through **Silero VAD → faster-whisper STT → Lingua LangID → NLLB-200 MT → Piper ONNX TTS** without disk recording by default, returning `pong` or `audio.processed`.
+
+---
+
+## Private Contacts, Requests Safety & Notifications (Phase 6)
+
+### `GET /contacts` *(Auth Required)*
+Returns `friends`, `incoming_requests`, `outgoing_requests`, and `blocked_users`.
+
+### `POST /contacts/requests` *(Auth Required, Rate limit `20/60s`)*
+- **Body**: `{ "receiver_user_id": "<uuid>", "note"?: "..." }`.
+- **201 Created**: Sends a private friend request and triggers real-time `friend_request.received` + in-app notification.
+
+### `POST /contacts/requests/{request_id}/{action}` *(Auth Required)*
+- `action`: `accept`, `reject`, or `cancel`.
+- Accepting creates bidirectional private `friendships` rows and emits `friend_request.responded`.
+
+### `DELETE /contacts/{friend_user_id}` *(Auth Required)*
+Removes a user from private friends.
+
+### `POST /contacts/block` & `DELETE /contacts/block/{target_user_id}` *(Auth Required)*
+- `POST` body: `{ "user_id": "<uuid>", "reason"?: "..." }`. Prevents messaging, calling, and friend invitations between blocked users.
+
+### `POST /contacts/reports` *(Auth Required)*
+- **Body**: `{ "reported_user_id": "<uuid>", "category": "spam"|"harassment"|"impersonation"|"other", "details"?: "..." }`. Records a moderation report (`201 Created`).
+
+### `GET /notifications` & `POST /notifications/read` *(Auth Required)*
+- `GET` returns paginated (`limit`, `offset`) `NotificationOut` records.
+- `POST /notifications/read` body `{ "notification_id"?: "<uuid>|null" }` marks one or all unread notifications as read.
+
+---
+
+## Voice & Video Calling + AI Live Voice Translation (Phases 3–5)
+
+### `GET /calls/ice-servers` *(Auth Required)*
+Returns configured STUN servers plus time-limited HMAC coturn TURN credentials when `TURN_URL` and `TURN_PASSWORD` are configured.
+
+### `GET /calls` *(Auth Required)*
+Paginated (`limit`, `offset`) call history (`CallOut` including per-participant `translation_mode` and `avg_e2e_latency_ms`).
+
+### `POST /calls` *(Auth Required, Rate limit `20/60s`)*
+- **Body**: `{ "callee_user_id": "<uuid>", "call_type": "voice"|"video", "conversation_id"?: "<uuid>", "ai_translation_enabled"?: true, "translation_mode"?: "voice_translation"|"voice_and_subtitles"|"original_and_subtitles" }`.
+- **201 Created**: Creates call session, starts isolated directional AI translation pipelines (`A -> B` and `B -> A`), and sends `call.invite` over `/ws/chat`.
+
+### `GET /calls/{call_id}`, `POST /calls/{call_id}/accept`, `POST /calls/{call_id}/end` *(Auth Required)*
+- Fetch call detail, accept incoming call (`active`), or end/reject/miss a call (`POST /calls/{id}/end` with `{ "status": "ended"|"rejected"|"missed" }`), immediately flushing ephemeral RAM translation buffers and persisting average E2E latency stats.
+
+### `PATCH /calls/{call_id}/my-settings` *(Auth Required)*
+- **Body**: `{ "ai_translation_enabled"?: bool, "translation_mode"?: "voice_translation"|"voice_and_subtitles"|"original_and_subtitles", "spoken_language"?: "en"|"id", "target_language"?: "en"|"id" }`.
+- Independently updates ONLY this participant's incoming listening mode / outgoing spoken language without changing the remote peer's mode.
+
+### `POST /calls/{call_id}/events` *(Auth Required)*
+- **Body**: `{ "event_type": "...", "metadata_json"?: { ... } }`. Logs connection quality or lifecycle telemetry.
+
+### `POST /calls/{call_id}/replay` *(Auth Required)*
+- **Body**: `{ "text": "...", "language_code": "en"|"id" }`.
+- Synthesizes clean on-demand Piper TTS WAV audio (`audio_base64`, `sample_rate_hz`, `processing_ms`) for Mode C manual subtitle replay.

@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.ai.registry import ai_registry, register_phase2_ai_providers
+from app.ai.registry import ai_registry, register_all_ai_providers
 from app.api.v1.router import api_router
 from app.api.v1.ws import router as ws_router
 from app.core.config import BACKEND_DIR, get_settings
@@ -23,11 +23,15 @@ logger = logging.getLogger("savera.app")
 
 
 def _warmup_translation_models() -> None:
-    register_phase2_ai_providers()
+    register_all_ai_providers()
     mt_provider = ai_registry.get_mt("nllb")
     ensure_loaded = getattr(mt_provider, "_ensure_loaded", None)
     if callable(ensure_loaded):
         ensure_loaded()
+    vad_provider = ai_registry.get_vad("silero")
+    vad_loaded = getattr(vad_provider, "_ensure_loaded", None)
+    if callable(vad_loaded):
+        vad_loaded()
 
 
 async def _startup_warmup_and_seed() -> None:

@@ -9,6 +9,11 @@ export function buildChatWsUrl(accessToken: string): string {
   return `${root}/ws/chat?token=${encodeURIComponent(accessToken)}`;
 }
 
+export function buildCallAudioWsUrl(callId: string, accessToken: string): string {
+  const root = APP_CONFIG.apiRootUrl.replace(/\/+$/, "").replace(/^http/i, "ws");
+  return `${root}/ws/call-audio/${encodeURIComponent(callId)}?token=${encodeURIComponent(accessToken)}`;
+}
+
 class ChatWsClient {
   private socket: WebSocket | null = null;
   private token: string | null = null;
@@ -72,6 +77,17 @@ class ChatWsClient {
           conversation_id: conversationId,
         })
       );
+    } catch {
+      // Non-fatal if socket closed mid-send
+    }
+  }
+
+  sendSignal(payload: Record<string, unknown>): void {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    try {
+      this.socket.send(JSON.stringify(payload));
     } catch {
       // Non-fatal if socket closed mid-send
     }

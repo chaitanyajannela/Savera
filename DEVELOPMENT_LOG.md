@@ -59,4 +59,37 @@
 - **Mobile Automated Tests (`npm test -- --watchAll=false`)**: `2 suites, 9 passed in 46.2 s` (`foundation.test.tsx` including `DemoProfilesCard`, `messaging.test.tsx`).
 - **Unified Web Bundle & Live E2E (`expo export --platform web --output-dir ..\backend\web_dist --clear`)**: Bundled cleanly (`2741 modules`) and served from FastAPI at `http://127.0.0.1:8000` (local preview DB migrated to `0002_messaging_delivery`). Live Chromium verification confirmed `/welcome` Instant Demo Profiles, How SAVERA Works feature cards, 1-tap `alice_demo` login to `/home`, and live EN↔ID NLLB-200 chat translation with `budi_demo` with zero console errors.
 
+---
+
+## Phases 3–7 — WebRTC Calling, Directional AI Live Voice Translation, Private Contacts & Final Verification
+
+### Modules Completed in Phases 3–7
+1. **Offline Neural Speech Pipeline & AI Provider Registry (`backend/app/ai/`, `requirements.txt`, `pyproject.toml`)**:
+   - Installed `silero-vad`, `faster-whisper`, `piper-tts`, `onnxruntime`, `scipy`, and `soundfile` into `backend/.venv`.
+   - Implemented `SileroVADProvider` (`vad_silero.py`, ONNX 16 kHz streaming VAD + `VADUtteranceBuffer`), `FasterWhisperSTTProvider` (`stt_whisper.py`, in-memory float32 16 kHz resampling + transcription), and `PiperTTSProvider` (`tts_piper.py`, auto-cached `en_US-lessac-medium` & `id_ID-news_tts-medium` ONNX voices under `backend/.model_cache/piper`).
+   - Added `register_all_ai_providers()` in `registry.py` and lifespan warmup in `main.py`.
+   - Promoted English (`en`) and Indonesian (`id`) to `stt_verified=True`, `mt_verified=True`, `tts_verified=True`, and `is_live_translation_ready=True` in `language_registry.py` and `mobile/src/constants/languages.ts`, while keeping `hi`, `te`, `es`, `fr`, `de`, `ja`, `ko`, and `pt` locked (`False`) behind automated verification.
+2. **Directional Real-Time Voice Pipeline (`backend/app/services/voice_pipeline.py`)**:
+   - Implemented `CallTranslationCoordinator` with strictly isolated speaker -> listener directional pipelines (`A -> B` and `B -> A`) to prevent echo/translation feedback loops.
+   - Supports independent per-listener modes: **Mode A** (`voice_translation`), **Mode B** (`voice_and_subtitles`), and **Mode C** (`original_and_subtitles` with `POST /calls/{id}/replay` on-demand TTS synthesis), plus per-listener `ai_translation_enabled` and language overrides (`PATCH /calls/{id}/my-settings`).
+   - Includes `epoch` interruption handling, 4-second duplicate-utterance suppression, graceful non-blocking fallback (`call.translation_fallback`), per-utterance `LatencyMetrics` (`vad_ms`, `stt_ms`, `lang_id_ms`, `mt_ms`, `tts_ms`, `total_e2e_ms`), ephemeral RAM-only audio buffers (never recorded to disk by default), and `WS /ws/call-audio/{call_id}`.
+3. **1:1 WebRTC Voice & Video Calling & Signaling (`backend/app/services/calling_service.py`, `api/v1/calls.py`, `ws.py`)**:
+   - Added `GET /calls/ice-servers` (STUN + HMAC time-limited coturn TURN credential builder), call initiation/accept/end/miss lifecycle, telemetry recording (`POST /calls/{id}/events`), block enforcement (`403` when blocked), and `/ws/chat` relay for `call.sdp`, `call.ice`, `call.media_state`, `call.quality`, and `call.ringing`.
+4. **Private Contacts, Invitations, Safety & Notifications (`backend/app/services/contacts_service.py`, `api/v1/contacts.py`, `notifications.py`)**:
+   - Added `GET /contacts`, friend request `send` / `accept` / `reject` / `cancel` with real-time `friend_request.*` WebSocket events, `remove contact`, `block`/`unblock`, user safety `report`, and `GET /notifications` + `POST /notifications/read`.
+5. **Cross-Platform Calling, Hardware Cleanup & Social UI (`mobile/`)**:
+   - Built Web & Native WebRTC adapters (`rtcAdapter.ts`, `rtcAdapter.native.ts`), `VideoStreamView.tsx` / `.native.tsx`, `IncomingCallOverlay.tsx`, `useCallStore`, `saveraCallController` (FIFO non-overlapping translated WAV playback queue, raw remote audio auto-muting in Mode A/B, zero-gain Web Audio mic capture -> PCM WS, RTT quality polling, and `sessionEpoch` race guard + sender/receiver `track.stop()` hardware teardown so camera & mic switch off immediately on hangup/remote `call.ended`/startup abort).
+   - Upgraded `app/(tabs)/contacts.tsx`, `app/(tabs)/calls.tsx`, `app/(tabs)/home.tsx`, `app/chat/[id].tsx`, `app/_layout.tsx`, and added `app/call/[id].tsx` with UTC-normalized elapsed timer, `NOT RECORDED` privacy chip, distinct `AI TRANSLATION ACTIVE` waveform card, independent 2-line Mode A/B/C selector, synchronized live subtitles + `SHOW ORIG`/`HIDE ORIG` + `REPLAY`, and bottom control dock.
+
+### Final Verification Results (Phases 3–7)
+- **Backend Lint (`ruff check app tests`)**: `All checks passed!`
+- **Backend Automated Tests (`pytest -v`, unfiltered)**: `20 passed in 89.60s` across all 20 tests — including `test_contacts_friend_requests_block_report_and_notifications`, `test_voice_and_video_call_lifecycle_and_independent_modes`, `test_websocket_webrtc_signaling_sdp_and_ice_relay`, `test_pipeline_modes_interruption_dedupe_and_failure_fallback`, `test_call_audio_websocket_and_replay_endpoint`, real offline `test_real_nllb_english_indonesian_translation`, and concurrent bidirectional real-audio `test_real_bidirectional_en_id_speech_vad_stt_mt_tts_pipeline` (Silero VAD + faster-whisper + Lingua + NLLB-200 + Piper ONNX EN/ID TTS).
+- **Mobile TypeScript (`npm run typecheck` / `tsc --noEmit`)**: Passed with 0 errors.
+- **Mobile Automated Tests (`npm test -- --watchAll=false`)**: `3 suites, 15 passed in 50.785s` (`foundation.test.tsx`, `messaging.test.tsx`, and `calling_and_contacts.test.tsx`, including tests proving immediate camera/mic track shutdown on local End Call, remote `call.ended` WebSocket termination, and startup acquisition cancellation race).
+- **Unified Web Bundle & Live Browser Verification (`expo export --platform web --output-dir ..\backend\web_dist --clear` -> `2752 modules`)**: Served unified at `http://127.0.0.1:8000` (and `http://localhost:8000`). Live headless Chromium runs verified `/welcome` demo sign-in (`alice_demo`), `/contacts` (`Budi Santoso` friend, person lookup, notifications modal), `/chats` header Voice/Video call actions, `/calls` Quick Call Contacts & history, active Video Call `/call/[id]` timer (`00:01` -> `00:10`), crisp 2-line Mode A/B/C switching, camera `<video>` toggle (`1 -> 0 -> 1`), and clean teardown on End Call (`0` `<video>` elements left mounted, `Video • ended` recorded in call history, 0 uncaught console/page errors).
+
+### Host Environment Gaps Still Requiring User/Target Setup for Native APK Deployment
+- **Docker / Managed PostgreSQL 16 + Redis 7 + coturn**: Docker/PostgreSQL/Redis binaries are not installed locally on this Windows host; local live preview used `sqlite+aiosqlite` (`savera_preview.db`) with in-memory fallback rate limiting. Run `docker compose up -d postgres redis coturn` for multi-device staging/production TURN relay and PostgreSQL/Redis persistence.
+- **Android SDK / Emulator / Physical Devices**: Android SDK, `adb`, JDK, and AVDs are not present on this host, so physical Android-to-Android WebRTC hardware call validation (`npx expo run:android`) remains to be executed on an Android SDK machine or physical Android devices.
+
 

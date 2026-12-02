@@ -254,6 +254,102 @@ export interface TranslateMessageResponse {
   error_detail: string | null;
 }
 
+export interface FriendRequestItem {
+  id: string;
+  sender: UserLookup;
+  receiver: UserLookup;
+  status: "pending" | "accepted" | "rejected" | "cancelled" | string;
+  note: string | null;
+  responded_at: string | null;
+  created_at: string;
+}
+
+export interface ContactsOverview {
+  friends: FriendSummary[];
+  incoming_requests: FriendRequestItem[];
+  outgoing_requests: FriendRequestItem[];
+  blocked_users: BlockedUserItem[];
+}
+
+export interface NotificationItem {
+  id: string;
+  notification_type: string;
+  title: string;
+  body: string;
+  payload_json: Record<string, unknown> | null;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface IceServerConfig {
+  urls: string[];
+  username: string | null;
+  credential: string | null;
+}
+
+export interface CallParticipantInfo {
+  user_id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  role: string;
+  participant_status: string;
+  spoken_language: string;
+  target_language: string;
+  translation_mode: TranslationMode | string;
+  avg_e2e_latency_ms: number | null;
+  joined_at: string | null;
+  left_at: string | null;
+}
+
+export interface CallDetail {
+  id: string;
+  conversation_id: string | null;
+  initiator_id: string | null;
+  call_type: "voice" | "video" | string;
+  status: "ringing" | "active" | "ended" | "missed" | "rejected" | "failed" | string;
+  ai_translation_enabled: boolean;
+  started_at: string;
+  answered_at: string | null;
+  ended_at: string | null;
+  duration_seconds: number | null;
+  ice_servers: IceServerConfig[];
+  participants: CallParticipantInfo[];
+  peer: UserLookup | null;
+}
+
+export interface ReplaySubtitleResponse {
+  audio_base64: string;
+  format: string;
+  sample_rate_hz: number;
+  language_code: string;
+  processing_ms: number;
+}
+
+export interface CallLatencyMetrics {
+  vad_ms: number;
+  stt_ms: number;
+  lang_id_ms: number;
+  mt_ms: number;
+  tts_ms: number;
+  total_e2e_ms: number;
+}
+
+export interface LiveSubtitleEntry {
+  utterance_id: string;
+  seq: number;
+  speaker_id: string;
+  is_mine: boolean;
+  original_text: string;
+  translated_text: string;
+  source_language: string;
+  target_language: string;
+  mode: TranslationMode | string;
+  latency: CallLatencyMetrics;
+  timestamp: string;
+}
+
 export type ChatWsEvent =
   | { type: "pong" }
   | { type: "message.created"; conversation_id: string; message: MessageItem }
@@ -298,4 +394,74 @@ export type ChatWsEvent =
       user_id: string;
       online_status: OnlineStatus | string;
       last_seen_at: string | null;
+    }
+  | { type: "friend_request.received"; request: FriendRequestItem }
+  | { type: "friend_request.responded"; request: FriendRequestItem }
+  | { type: "call.invite"; call: CallDetail }
+  | { type: "call.accepted"; call: CallDetail }
+  | { type: "call.ended"; call: CallDetail }
+  | { type: "call.settings_updated"; call: CallDetail }
+  | {
+      type: "call.sdp";
+      call_id: string;
+      sender_id: string;
+      description: { type: string; sdp: string };
+    }
+  | {
+      type: "call.ice";
+      call_id: string;
+      sender_id: string;
+      candidate: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
+    }
+  | {
+      type: "call.media_state" | "call.quality" | "call.ringing";
+      call_id: string;
+      sender_id?: string;
+      [key: string]: unknown;
+    }
+  | {
+      type: "call.subtitle";
+      call_id: string;
+      utterance_id: string;
+      seq: number;
+      speaker_id: string;
+      original_text: string;
+      translated_text: string;
+      source_language: string;
+      target_language: string;
+      mode: TranslationMode | string;
+      latency: CallLatencyMetrics;
+    }
+  | {
+      type: "call.subtitle_echo";
+      call_id: string;
+      utterance_id: string;
+      seq: number;
+      original_text: string;
+      translated_text: string;
+      source_language: string;
+      target_language: string;
+      latency: CallLatencyMetrics;
+    }
+  | {
+      type: "call.translated_audio";
+      call_id: string;
+      utterance_id: string;
+      seq: number;
+      epoch: number;
+      speaker_id: string;
+      audio_base64: string;
+      format: string;
+      sample_rate_hz: number;
+      source_language: string;
+      target_language: string;
+      latency: CallLatencyMetrics;
+    }
+  | {
+      type: "call.translation_fallback";
+      call_id: string;
+      speaker_id: string;
+      stage: string;
+      reason: string;
+      fallback_to_original_audio: boolean;
     };

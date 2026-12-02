@@ -34,6 +34,8 @@ describe("SAVERA Phase 1 Foundation", () => {
     const byCode = Object.fromEntries(FALLBACK_LANGUAGES.map((l) => [l.code, l]));
     expect(byCode.en.profile_selectable).toBe(true);
     expect(byCode.id.profile_selectable).toBe(true);
+    expect(byCode.en.is_live_translation_ready).toBe(true);
+    expect(byCode.id.is_live_translation_ready).toBe(true);
     for (const planned of ["hi", "te", "es", "fr", "de", "ja", "ko", "pt"]) {
       expect(byCode[planned].release_tier).toBe("planned");
       expect(byCode[planned].profile_selectable).toBe(false);
