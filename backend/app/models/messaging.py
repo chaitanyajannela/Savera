@@ -11,12 +11,12 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
-    Text,
     UniqueConstraint,
     Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.encryption import EncryptedText
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utc_now
 
 
@@ -106,7 +106,7 @@ class Message(Base, UUIDPrimaryKeyMixin):
         nullable=True,
     )
     message_type: Mapped[str] = mapped_column(String(16), nullable=False, default="text")
-    original_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    original_text: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     detected_language: Mapped[str | None] = mapped_column(String(16), nullable=True)
     client_message_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     is_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -134,7 +134,7 @@ class MessageTranslation(Base, UUIDPrimaryKeyMixin):
     )
     source_language: Mapped[str] = mapped_column(String(16), nullable=False)
     target_language: Mapped[str] = mapped_column(String(16), nullable=False)
-    translated_text: Mapped[str] = mapped_column(Text, nullable=False)
+    translated_text: Mapped[str] = mapped_column(EncryptedText, nullable=False)
     provider_name: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now

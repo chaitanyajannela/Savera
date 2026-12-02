@@ -20,6 +20,28 @@ from app.services import calling_service
 from app.services.voice_pipeline import call_translation_coordinator
 
 router = APIRouter(tags=["WebSocket Real-Time"])
+MAX_CHAT_WS_FRAME_BYTES = 64 * 1024
+MAX_CALL_AUDIO_FRAME_BYTES = 512 * 1024
+_ALLOWED_SDP_TYPES = {"offer", "answer", "pranswer", "rollback"}
+
+
+def _is_valid_signaling_payload(event_type: str, event: dict) -> bool:
+    if event_type == "call.sdp":
+        desc = event.get("description")
+        if not isinstance(desc, dict):
+            return False
+        sdp_type = desc.get("type")
+        sdp_body = desc.get("sdp")
+        return (
+            isinstance(sdp_type, str)
+            and sdp_type in _ALLOWED_SDP_TYPES
+            and isinstance(sdp_body, str)
+            and 0 < len(sdp_body) <= 32768
+        )
+    if event_type == "call.ice":
+        cand = event.get("candidate")
+        return isinstance(cand, dict) and isinstance(cand.get("candidate"), str)
+    return True
 
 
 @asynccontextmanager
@@ -124,7 +146,16 @@ async def chat_websocket(
 
     try:
         while True:
-            event = await websocket.receive_json()
+            raw_text = await websocket.receive_text()
+            if len(raw_text.encode("utf-8")) > MAX_CHAT_WS_FRAME_BYTES:
+                await websocket.close(code=1009)
+                return
+            try:
+                event = json.loads(raw_text)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(event, dict):
+                continue
             event_type = str(event.get("type", ""))
             if event_type == "ping":
                 await websocket.send_json({"type": "pong"})
@@ -169,6 +200,8 @@ async def chat_websocket(
                 try:
                     call_id = uuid.UUID(str(raw_call_id))
                 except ValueError:
+                    continue
+                if not _is_valid_signaling_payload(event_type, event):
                     continue
                 async with _ws_db_session(websocket) as db:
                     await calling_service.relay_webrtc_signal(
@@ -227,6 +260,9 @@ async def call_audio_websocket(
                 break
             raw_bytes = message.get("bytes")
             if raw_bytes:
+                if len(raw_bytes) > MAX_CALL_AUDIO_FRAME_BYTES:
+                    await websocket.close(code=1009)
+                    return
                 await call_translation_coordinator.ingest_pcm_frame(
                     call_id, user_id, raw_bytes, sample_rate_hz=16000
                 )
@@ -235,6 +271,9 @@ async def call_audio_websocket(
             raw_text = message.get("text")
             if not raw_text:
                 continue
+            if len(raw_text.encode("utf-8")) > MAX_CALL_AUDIO_FRAME_BYTES:
+                await websocket.close(code=1009)
+                return
             try:
                 evt = json.loads(raw_text)
             except json.JSONDecodeError:

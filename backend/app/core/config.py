@@ -37,6 +37,8 @@ class Settings(BaseSettings):
 
     # Security & JWT
     jwt_secret_key: str = "dev-insecure-change-in-production-savera-secret-key-64chars-min"
+    data_encryption_key: str = ""
+    security_headers_enabled: bool = True
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 30
@@ -109,6 +111,17 @@ class Settings(BaseSettings):
         if self.database_url.startswith("sqlite+aiosqlite://"):
             return self.database_url.replace("sqlite+aiosqlite://", "sqlite://", 1)
         return self.database_url
+
+    def validate_production_secrets(self) -> None:
+        """Fail fast in production if insecure default JWT or encryption keys are configured."""
+        if self.app_env != "production":
+            return
+        if "dev-insecure" in self.jwt_secret_key or len(self.jwt_secret_key) < 32:
+            raise RuntimeError("Production JWT_SECRET_KEY must be set to a strong >=32-char secret.")
+        if not self.data_encryption_key or len(self.data_encryption_key) < 32:
+            raise RuntimeError(
+                "Production DATA_ENCRYPTION_KEY must be set to a strong >=32-char secret."
+            )
 
 
 @lru_cache(maxsize=1)

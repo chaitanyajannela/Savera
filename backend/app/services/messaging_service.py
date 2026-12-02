@@ -616,35 +616,47 @@ async def search_messages(
     query: str,
     limit: int = 30,
 ) -> list[MessageOut]:
-    """Search message original text and cached translations within a conversation."""
+    """Search decrypted message original text and translations within a conversation."""
     await _require_membership(db, conversation_id, current_user.id)
     cleaned = query.strip()
     if not cleaned:
         return []
-    pattern = f"%{cleaned}%"
+    needle = cleaned.lower()
 
-    matching_trans_msg_ids = select(MessageTranslation.message_id).where(
-        MessageTranslation.translated_text.ilike(pattern)
-    )
     rows = (
         await db.execute(
             select(Message)
             .where(
                 Message.conversation_id == conversation_id,
                 Message.deleted_at.is_(None),
-                or_(
-                    Message.original_text.ilike(pattern),
-                    Message.id.in_(matching_trans_msg_ids),
-                ),
             )
             .order_by(Message.created_at.desc())
-            .limit(limit)
         )
     ).scalars().all()
 
+    msg_ids = [m.id for m in rows]
+    trans_by_msg: dict[uuid.UUID, list[str]] = {}
+    if msg_ids:
+        trans_rows = (
+            await db.execute(
+                select(MessageTranslation).where(MessageTranslation.message_id.in_(msg_ids))
+            )
+        ).scalars().all()
+        for tr in trans_rows:
+            trans_by_msg.setdefault(tr.message_id, []).append(tr.translated_text)
+
+    matched: list[Message] = []
+    for msg in rows:
+        orig = (msg.original_text or "").lower()
+        trans_texts = trans_by_msg.get(msg.id, ())
+        if needle in orig or any(needle in t.lower() for t in trans_texts):
+            matched.append(msg)
+            if len(matched) >= limit:
+                break
+
     members_full = await _get_active_members_with_prefs(db, conversation_id)
     peer_read_ts = await _get_peer_read_timestamps(db, members_full, current_user.id)
-    return await _serialize_messages(db, list(reversed(rows)), current_user.id, peer_read_ts)
+    return await _serialize_messages(db, list(reversed(matched)), current_user.id, peer_read_ts)
 
 
 async def _validate_reply_target(

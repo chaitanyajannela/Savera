@@ -5,7 +5,7 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,6 +17,7 @@ from app.api.v1.ws import router as ws_router
 from app.core.config import BACKEND_DIR, get_settings
 from app.core.database import AsyncSessionLocal
 from app.core.redis import close_redis_client
+from app.core.storage import read_upload_file
 from app.services.demo_seed import ensure_demo_profiles
 
 logger = logging.getLogger("savera.app")
@@ -67,6 +68,7 @@ async def lifespan(_: FastAPI):
 def create_app() -> FastAPI:
     """Construct and configure the FastAPI application with optional unified web frontend."""
     settings = get_settings()
+    settings.validate_production_secrets()
     app = FastAPI(
         title="SAVERA API",
         version="0.1.0",
@@ -82,9 +84,55 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "Accept"],
     )
 
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        if settings.security_headers_enabled:
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("X-Frame-Options", "DENY")
+            response.headers.setdefault("Referrer-Policy", "no-referrer")
+            response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+            response.headers.setdefault(
+                "Permissions-Policy", "geolocation=(), payment=(), usb=()"
+            )
+            if request.url.path.startswith((settings.api_v1_prefix, "/uploads/")):
+                response.headers.setdefault("Cache-Control", "private, no-store")
+        return response
+
     upload_dir = Path(settings.local_upload_dir)
     upload_dir.mkdir(parents=True, exist_ok=True)
-    app.mount("/uploads", StaticFiles(directory=str(upload_dir)), name="uploads")
+
+    @app.get("/uploads/{file_path:path}", include_in_schema=False)
+    async def serve_encrypted_upload(file_path: str, request: Request) -> Response:
+        raw_bytes, media_type = read_upload_file(file_path)
+        total = len(raw_bytes)
+        range_header = request.headers.get("range")
+        if range_header and range_header.startswith("bytes=") and total > 0:
+            spec = range_header[len("bytes=") :].split(",", 1)[0].strip()
+            parts = spec.split("-", 1)
+            if len(parts) == 2 and (parts[0] or parts[1]):
+                try:
+                    start = int(parts[0]) if parts[0] else max(0, total - int(parts[1]))
+                    end = int(parts[1]) if parts[0] and parts[1] else total - 1
+                except ValueError:
+                    start, end = 0, total - 1
+                if 0 <= start <= end < total:
+                    chunk = raw_bytes[start : end + 1]
+                    return Response(
+                        content=chunk,
+                        status_code=206,
+                        media_type=media_type,
+                        headers={
+                            "Content-Range": f"bytes {start}-{end}/{total}",
+                            "Accept-Ranges": "bytes",
+                            "Content-Length": str(len(chunk)),
+                        },
+                    )
+        return Response(
+            content=raw_bytes,
+            media_type=media_type,
+            headers={"Accept-Ranges": "bytes"},
+        )
 
     app.include_router(api_router, prefix=settings.api_v1_prefix)
     app.include_router(ws_router)

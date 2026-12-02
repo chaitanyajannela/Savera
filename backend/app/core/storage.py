@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import mimetypes
 import re
 import uuid
 from dataclasses import dataclass
@@ -8,6 +9,7 @@ from pathlib import Path
 from fastapi import HTTPException, UploadFile, status
 
 from app.core.config import get_settings
+from app.core.encryption import EncryptionError, decrypt_bytes, encrypt_bytes
 
 ALLOWED_IMAGE_SIGNATURES: dict[bytes, tuple[str, str]] = {
     b"\x89PNG\r\n\x1a\n": ("image/png", ".png"),
@@ -160,7 +162,7 @@ async def save_chat_attachment(
     target_dir.mkdir(parents=True, exist_ok=True)
     stored_filename = f"{uuid.uuid4().hex}{ext}"
     destination = target_dir / stored_filename
-    destination.write_bytes(data)
+    destination.write_bytes(encrypt_bytes(data))
 
     return SavedAttachment(
         storage_key=f"/uploads/attachments/{conversation_id}/{stored_filename}",
@@ -168,3 +170,31 @@ async def save_chat_attachment(
         mime_type=content_type,
         file_size_bytes=len(data),
     )
+
+
+def read_upload_file(relative_path: str) -> tuple[bytes, str]:
+    """Safely resolve, validate, and transparently decrypt an uploaded media asset."""
+    settings = get_settings()
+    upload_root = Path(settings.local_upload_dir).resolve()
+    cleaned = relative_path.lstrip("/\\")
+    if not cleaned:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found.")
+    candidate = (upload_root / cleaned).resolve()
+    if not candidate.is_relative_to(upload_root) or not candidate.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found.")
+
+    ext = candidate.suffix.lower()
+    if ext in {".svg", ".html", ".htm", ".js"} or ext in BLOCKED_EXECUTABLE_EXTENSIONS:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden file type.")
+
+    raw_blob = candidate.read_bytes()
+    try:
+        content = decrypt_bytes(raw_blob)
+    except EncryptionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Unable to verify file integrity.",
+        ) from exc
+
+    mime_type, _ = mimetypes.guess_type(candidate.name)
+    return content, (mime_type or "application/octet-stream")

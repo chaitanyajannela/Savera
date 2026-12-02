@@ -92,4 +92,21 @@
 - **Docker / Managed PostgreSQL 16 + Redis 7 + coturn**: Docker/PostgreSQL/Redis binaries are not installed locally on this Windows host; local live preview used `sqlite+aiosqlite` (`savera_preview.db`) with in-memory fallback rate limiting. Run `docker compose up -d postgres redis coturn` for multi-device staging/production TURN relay and PostgreSQL/Redis persistence.
 - **Android SDK / Emulator / Physical Devices**: Android SDK, `adb`, JDK, and AVDs are not present on this host, so physical Android-to-Android WebRTC hardware call validation (`npx expo run:android`) remains to be executed on an Android SDK machine or physical Android devices.
 
+---
+
+## Security & Transparent Encryption Hardening (Invisible to Frontend)
+
+- **Envelope Encryption Core (`backend/app/core/encryption.py`)**:
+  - Uses NIST-standard **HKDF-SHA256** domain-separated key derivation (`DATA_ENCRYPTION_KEY` / fallback dev key) + **AES-256-GCM** with unique per-write 96-bit CSPRNG nonces and associated-data authentication tags.
+  - `EncryptedText` SQLAlchemy `TypeDecorator` transparently encrypts `messages.original_text` and `message_translations.translated_text` at rest while remaining compatible with legacy unprefixed rows; `messaging_service.search_messages` transparently searches decrypted contents.
+  - `storage.py` + `main.py` encrypt all uploaded chat attachments on disk (`SAVERAENC1` header + AES-256-GCM) and serve `/uploads/{file_path:path}` with path-traversal rejection, `.svg`/`.html`/`.js` serving block, HTTP `Range` byte serving, `X-Content-Type-Options: nosniff`, and `Cache-Control: private, no-store`.
+  - `EphemeralCallKeyVault` generates 256-bit transient keys in RAM per active call to seal utterance audio handoffs and overwrites key buffers to zero bytes upon call end.
+- **Transport, Headers & Secrets Validation (`backend/app/main.py`, `ws.py`, `config.py`)**:
+  - Added HTTP security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy: geolocation=(), payment=(), usb=()`, and `Cache-Control: private, no-store` on `/api/` & `/uploads/`).
+  - Enforced WebSocket payload size caps (`64 KB` on `/ws/chat`, `512 KB` on `/ws/call-audio`, closing oversized frames with code `1009`), SDP/ICE signaling validation, and fail-closed production secret enforcement (`validate_production_secrets()`).
+  - Kept the frontend UI completely unchanged with no visible security banners, modals, or extra chrome.
+- **Verification (`ruff check app tests` & `pytest -v`)**:
+  - `ruff check app tests`: `All checks passed!`
+  - Unfiltered `pytest -v`: **`24 passed in 75.11s`** (`test_encryption_and_security.py` verified unique CSPRNG nonces, GCM tag tamper rejection, raw SQLite ciphertext verification, decrypted in-chat search, raw disk attachment ciphertext check + transparent HTTP decryption, HTTP security headers, path traversal rejection, and WebSocket `1009` oversize cutoff).
+
 

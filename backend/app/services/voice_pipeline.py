@@ -12,6 +12,7 @@ from app.ai.interfaces import LatencyMetrics
 from app.ai.registry import ai_registry, register_all_ai_providers
 from app.ai.vad_silero import SileroVADProvider, VADUtteranceBuffer
 from app.core.config import get_settings
+from app.core.encryption import ephemeral_call_vault
 from app.realtime.ws_manager import ws_manager
 
 logger = logging.getLogger("savera.voice_pipeline")
@@ -86,6 +87,7 @@ class CallTranslationCoordinator:
         participant_b_enabled: bool,
     ) -> CallTranslationSession:
         """Create two isolated directional pipelines: A -> B and B -> A."""
+        ephemeral_call_vault.create_key(call_id)
         session = CallTranslationSession(call_id=call_id)
         session.pipelines_by_speaker[participant_a_id] = DirectionalCallPipeline(
             call_id=call_id,
@@ -153,6 +155,7 @@ class CallTranslationCoordinator:
             else:
                 stats[pipeline.listener_id] = None
             pipeline.clear_ephemeral_buffers()
+        ephemeral_call_vault.destroy_key(call_id)
         return stats
 
     def interrupt_speaker(self, call_id: uuid.UUID, speaker_id: uuid.UUID) -> None:
@@ -246,10 +249,12 @@ class CallTranslationCoordinator:
             return None
 
         captured_epoch = pipeline.epoch
+        sealed_pcm = ephemeral_call_vault.seal_ephemeral_frame(call_id, pcm_bytes)
         async with pipeline.process_lock:
             if captured_epoch != pipeline.epoch or not pipeline.translation_enabled:
                 return None
 
+            working_pcm = ephemeral_call_vault.open_ephemeral_frame(call_id, sealed_pcm)
             register_all_ai_providers()
             settings = get_settings()
             vad = ai_registry.get_vad(settings.vad_provider) or ai_registry.get_vad("silero")
@@ -267,14 +272,14 @@ class CallTranslationCoordinator:
             vad_ms = vad_ms_override or 0.0
             if vad_ms_override is None and vad is not None:
                 try:
-                    vad_seg = await vad.detect_speech(pcm_bytes[:2048], sample_rate_hz)
+                    vad_seg = await vad.detect_speech(working_pcm[:2048], sample_rate_hz)
                     vad_ms = vad_seg.detected_at_ms
                 except (RuntimeError, ValueError, OSError):
                     vad_ms = 0.0
 
             try:
                 transcript = await stt.transcribe_chunk(
-                    pcm_bytes,
+                    working_pcm,
                     sample_rate_hz,
                     language_hint=pipeline.speaker_language,
                 )
